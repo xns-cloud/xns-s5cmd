@@ -195,6 +195,9 @@ func NewStorageOpts(c *cli.Context) storage.Options {
 
 func Commands() []*cli.Command {
 	return []*cli.Command{
+		NewRegisterCommand(),
+		NewAuthCommand(),
+		NewMCPCommand(),
 		NewListCommand(),
 		NewCopyCommand(),
 		NewDeleteCommand(),
