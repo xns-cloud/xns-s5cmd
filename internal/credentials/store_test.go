@@ -1,9 +1,11 @@
 package credentials
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -99,7 +101,10 @@ func TestSchemaVersion(t *testing.T) {
 }
 
 func TestFiveKeySchema(t *testing.T) {
-	// AC-11: profiles.default must have exactly 5 keys in serialised form.
+	// AC-11: profiles.default must have exactly 5 keys in serialised JSON.
+	// The original test used struct field accesses which prove nothing — a struct
+	// access can't catch a 6th JSON key being added. This test checks the serialised
+	// byte stream directly.
 	dir := t.TempDir()
 	overrideHome(t, dir)
 
@@ -108,18 +113,96 @@ func TestFiveKeySchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	loaded, err := Load()
+	// Read raw bytes to inspect the serialised shape.
+	credFile, err := credentialsFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(credFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	p := loaded.Profiles["default"]
-	// Verify all 5 keys survive round-trip by checking they are settable/readable.
-	_ = p.Endpoint
-	_ = p.AccessKeyID
-	_ = p.SecretAccessKey
-	_ = p.CostCenterID
-	_ = p.MuseToken
+	// Parse into a generic map to count JSON keys at the profiles.default level.
+	var raw struct {
+		Profiles map[string]map[string]interface{} `json:"profiles"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("parsing serialised credentials: %v", err)
+	}
+	def, ok := raw.Profiles["default"]
+	if !ok {
+		t.Fatal("profiles.default not present in serialised JSON")
+	}
+
+	want := map[string]bool{
+		"endpoint":          true,
+		"access_key_id":     true,
+		"secret_access_key": true,
+		"cost_center_id":    true,
+		"muse_token":        true,
+	}
+	if len(def) != 5 {
+		t.Errorf("expected exactly 5 keys in profiles.default, got %d: %v", len(def), keys(def))
+	}
+	for k := range def {
+		if !want[k] {
+			t.Errorf("unexpected key %q in profiles.default", k)
+		}
+	}
+	for k := range want {
+		if _, present := def[k]; !present {
+			t.Errorf("required key %q missing from profiles.default", k)
+		}
+	}
+}
+
+func TestVersionIsInteger(t *testing.T) {
+	// AC-11: version must be integer 1, not string "1".
+	// json.Unmarshal silently accepts "1" into an int field; we must check the
+	// raw JSON bytes to ensure the value was written without quotes.
+	dir := t.TempDir()
+	overrideHome(t, dir)
+
+	creds := DefaultCredentials("https://s3.xns.tech", "AK", "SK", "cc", "")
+	if err := Save(creds); err != nil {
+		t.Fatal(err)
+	}
+
+	credFile, err := credentialsFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(credFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw := string(data)
+	// Must contain bare integer 1, not quoted string "1".
+	if !strings.Contains(raw, `"version": 1`) && !strings.Contains(raw, `"version":1`) {
+		t.Errorf("expected version to be written as integer 1; got excerpt: %q",
+			raw[:min(80, len(raw))])
+	}
+	if strings.Contains(raw, `"version": "1"`) || strings.Contains(raw, `"version":"1"`) {
+		t.Error("version was written as string \"1\" — must be integer 1")
+	}
+}
+
+// keys returns the key names of a map (helper for error output).
+func keys(m map[string]interface{}) []string {
+	var ks []string
+	for k := range m {
+		ks = append(ks, k)
+	}
+	return ks
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func TestFileMode(t *testing.T) {

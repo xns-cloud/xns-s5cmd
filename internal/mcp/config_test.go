@@ -178,6 +178,52 @@ func TestPrintConfig(t *testing.T) {
 	}
 }
 
+// TestMCPEntryExactKeys verifies the written entry contains exactly the keys
+// "command" and "args" — no env block, no stray keys (AC-9, Builder Warning B2).
+// TestNoEnvBlock checks for "env" via string search; this test checks the full
+// key set structurally so any future stray key is caught.
+func TestMCPEntryExactKeys(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "mcp.json")
+
+	if err := WriteConfig(configPath); err != nil {
+		t.Fatalf("WriteConfig failed: %v", err)
+	}
+
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("reading config: %v", err)
+	}
+
+	var cfg claudeDesktopConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("parsing config: %v", err)
+	}
+
+	raw, ok := cfg.MCPServers[MCPServerKey]
+	if !ok {
+		t.Fatalf("mcpServers.%q not found", MCPServerKey)
+	}
+
+	// Parse entry as generic map to count keys — catches any stray key the
+	// MCPServerEntry struct doesn't define but JSON might round-trip anyway.
+	var entryMap map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &entryMap); err != nil {
+		t.Fatalf("parsing entry as map: %v", err)
+	}
+
+	allowed := map[string]bool{"command": true, "args": true}
+	if len(entryMap) != 2 {
+		t.Errorf("expected exactly 2 keys in MCP entry (command, args), got %d: %v",
+			len(entryMap), keys(entryMap))
+	}
+	for k := range entryMap {
+		if !allowed[k] {
+			t.Errorf("unexpected key %q in MCP entry — only command and args are permitted", k)
+		}
+	}
+}
+
 // helpers
 
 func keys(m map[string]json.RawMessage) []string {
