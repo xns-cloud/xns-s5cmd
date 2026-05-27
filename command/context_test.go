@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/peak/s5cmd/v2/storage/url"
 	"github.com/urfave/cli/v2"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 func TestGenerateCommand(t *testing.T) {

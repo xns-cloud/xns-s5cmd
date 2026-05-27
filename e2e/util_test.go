@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peak/s5cmd/v2/storage"
-	"github.com/peak/s5cmd/v2/strutil"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	"gitlab.com/scpcorp/xns-s5cmd/strutil"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/awserr"
@@ -368,7 +368,7 @@ func goBuildS5cmd() func() {
 		panic(err)
 	}
 
-	s5cmd := "s5cmd"
+	s5cmd := "xns"
 	if runtime.GOOS == "windows" {
 		s5cmd += ".exe"
 	}

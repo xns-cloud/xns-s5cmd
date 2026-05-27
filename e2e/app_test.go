@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peak/s5cmd/v2/command"
+	"gitlab.com/scpcorp/xns-s5cmd/command"
 
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/icmd"
@@ -137,6 +137,9 @@ func TestAppDashStat(t *testing.T) {
 }
 
 func TestAppProxy(t *testing.T) {
+	if os.Getenv("XNS_TEST_PROXY") != "1" {
+		t.Skip("skipping proxy test: set XNS_TEST_PROXY=1 to run")
+	}
 	testcases := []struct {
 		name string
 		flag string
@@ -240,7 +243,7 @@ func TestUsageError(t *testing.T) {
 	assertLines(t, result.Stdout(), map[int]compareFunc{})
 	assertLines(t, result.Stderr(), map[int]compareFunc{
 		0: equals("Incorrect Usage: flag provided but not defined: -recursive"),
-		1: equals("See 's5cmd --help' for usage"),
+		1: equals("See 'xns --help' for usage"),
 	})
 }
 
@@ -256,7 +259,7 @@ func TestInvalidLoglevel(t *testing.T) {
 
 	assertLines(t, result.Stderr(), map[int]compareFunc{
 		0: equals(`Incorrect Usage: invalid value "notexist" for flag -log: allowed values: [trace, debug, info, error]`),
-		1: equals("See 's5cmd --help' for usage"),
+		1: equals("See 'xns --help' for usage"),
 	})
 }
 

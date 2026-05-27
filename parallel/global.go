@@ -1,6 +1,6 @@
 package parallel
 
-import "github.com/peak/s5cmd/v2/parallel/fdlimit"
+import "gitlab.com/scpcorp/xns-s5cmd/parallel/fdlimit"
 
 var global *Manager
 

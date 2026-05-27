@@ -14,7 +14,7 @@ import (
 	"github.com/kballard/go-shellquote"
 	"github.com/urfave/cli/v2"
 
-	"github.com/peak/s5cmd/v2/parallel"
+	"gitlab.com/scpcorp/xns-s5cmd/parallel"
 )
 
 var runHelpTemplate = `Name:

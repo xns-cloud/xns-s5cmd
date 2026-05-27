@@ -1,4 +1,33 @@
 # Changelog
+
+## [0.1.0] — 2026-05-27 (pre-alpha)
+
+### Added
+
+- `xns auth login --endpoint --access-key --secret-key`: writes `~/.xns/credentials`
+  (JSON, mode 0600) from operator-provided S3 IAM keys (Branch B, AC-1).
+  Unreachable endpoint exits non-zero without modifying credentials (AC-2).
+- `xns register --endpoint --email --password --first-name --last-name`: creates an
+  XNS account via E2 API, announces the email-verification human step, polls for
+  verification, then writes `~/.xns/credentials` (AC-3/AC-4/AC-5).
+- `xns mcp install`: writes the `npx @xns/relayer-mcp@latest` Claude Desktop MCP
+  config block to the platform-correct path (Linux/macOS/Windows). Includes Node.js
+  20+ preflight and `--print-config` dry-run (AC-9/AC-10).
+- Global `--json` flag (inherited from s5cmd fork): all S3 verbs emit newline-
+  delimited JSON; all three new XNS verbs emit `{success:true|false,...}` (AC-6/AC-7).
+- Credentials schema `~/.xns/credentials`: JSON with `version=1`, five-key
+  `profiles.default` (endpoint, access_key_id, secret_access_key, cost_center_id,
+  muse_token), mode 0600 (AC-11).
+- CI: `.gitlab-ci.yml` with test gate + 2-arch build (linux/amd64, darwin/arm64).
+- Release: `.goreleaser.yml` targeting 2-arch binary matrix per pre-alpha override (AC-12,
+  gated on RF-E10-2 for publish).
+
+### Known gaps
+
+See `KNOWN-GAP.md` — Branch B alpha exception, darwin Gatekeeper, RF-E10-2 publish.
+
+---
+
 ## v2.3.0 - 16 Dec 2024
 
 #### Breaking changes

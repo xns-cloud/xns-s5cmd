@@ -29,8 +29,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"gotest.tools/v3/assert"
 
-	"github.com/peak/s5cmd/v2/log"
-	"github.com/peak/s5cmd/v2/storage/url"
+	"gitlab.com/scpcorp/xns-s5cmd/log"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 func TestS3ImplementsStorageInterface(t *testing.T) {

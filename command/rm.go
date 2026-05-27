@@ -8,11 +8,11 @@ import (
 	"github.com/hashicorp/go-multierror"
 	"github.com/urfave/cli/v2"
 
-	errorpkg "github.com/peak/s5cmd/v2/error"
-	"github.com/peak/s5cmd/v2/log"
-	"github.com/peak/s5cmd/v2/log/stat"
-	"github.com/peak/s5cmd/v2/storage"
-	"github.com/peak/s5cmd/v2/storage/url"
+	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
+	"gitlab.com/scpcorp/xns-s5cmd/log"
+	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 var deleteHelpTemplate = `Name:

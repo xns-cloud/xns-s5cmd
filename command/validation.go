@@ -4,9 +4,9 @@ import (
 	"fmt"
 	urlpkg "net/url"
 
-	"github.com/peak/s5cmd/v2/storage"
-	"github.com/peak/s5cmd/v2/storage/url"
 	"github.com/urfave/cli/v2"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 const (

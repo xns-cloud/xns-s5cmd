@@ -8,17 +8,17 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"github.com/peak/s5cmd/v2/log"
-	"github.com/peak/s5cmd/v2/log/stat"
-	"github.com/peak/s5cmd/v2/parallel"
-	"github.com/peak/s5cmd/v2/storage"
+	"gitlab.com/scpcorp/xns-s5cmd/log"
+	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
+	"gitlab.com/scpcorp/xns-s5cmd/parallel"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
 )
 
 const (
 	defaultWorkerCount = 256
 	defaultRetryCount  = 10
 
-	appName = "s5cmd"
+	appName = "xns"
 )
 
 var app = &cli.App{
@@ -146,7 +146,7 @@ var app = &cli.App{
 	OnUsageError: func(c *cli.Context, err error, isSubcommand bool) error {
 		if err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "%s %s\n", "Incorrect Usage:", err.Error())
-			_, _ = fmt.Fprintf(os.Stderr, "See 's5cmd --help' for usage\n")
+			_, _ = fmt.Fprintf(os.Stderr, "See 'xns --help' for usage\n")
 			return err
 		}
 
@@ -195,6 +195,9 @@ func NewStorageOpts(c *cli.Context) storage.Options {
 
 func Commands() []*cli.Command {
 	return []*cli.Command{
+		NewRegisterCommand(),
+		NewAuthCommand(),
+		NewMCPCommand(),
 		NewListCommand(),
 		NewCopyCommand(),
 		NewDeleteCommand(),
