@@ -87,6 +87,7 @@ func Save(creds *Credentials) error {
 	if err := os.WriteFile(tmp, data, 0600); err != nil {
 		return fmt.Errorf("writing credentials file: %w", err)
 	}
+	defer os.Remove(tmp) // SF-4: clean up orphaned .tmp on Rename failure
 
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("installing credentials file: %w", err)
