@@ -1,10 +1,13 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -38,7 +41,7 @@ func newAuthLoginCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "login",
 		HelpName:  "auth login",
-		Usage:     "configure XNS credentials from S3 IAM keys",
+		Usage:     "configure XNS credentials",
 		ArgsUsage: " ",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -46,21 +49,23 @@ func newAuthLoginCommand() *cli.Command {
 				Usage: "emit JSON output",
 			},
 			&cli.StringFlag{
-				Name:     "endpoint",
-				Usage:    "XNS S3 endpoint URL (e.g. https://s3.xns.tech)",
-				Required: true,
+				Name:  "endpoint",
+				Usage: "Relayer UI URL for --muse-token (e.g. http://localhost:8888) or S3 URL for --access-key (e.g. http://localhost:9000)",
 			},
 			&cli.StringFlag{
-				Name:     "access-key",
-				Aliases:  []string{"access-key-id"},
-				Usage:    "S3 IAM access key ID (from s3gateway admin API)",
-				Required: true,
+				Name:    "muse-token",
+				Aliases: []string{"token"},
+				Usage:   "Muse/Keycloak token — fetches S3 IAM keys from Relayer automatically",
 			},
 			&cli.StringFlag{
-				Name:     "secret-key",
-				Aliases:  []string{"secret-key-id"},
-				Usage:    "S3 IAM secret access key",
-				Required: true,
+				Name:    "access-key",
+				Aliases: []string{"access-key-id"},
+				Usage:   "S3 IAM access key ID (manual — from s3gateway admin API)",
+			},
+			&cli.StringFlag{
+				Name:    "secret-key",
+				Aliases: []string{"secret-key-id"},
+				Usage:   "S3 IAM secret access key (manual)",
 			},
 		},
 		Action: runAuthLogin,
@@ -69,25 +74,34 @@ func newAuthLoginCommand() *cli.Command {
 
 func runAuthLogin(c *cli.Context) error {
 	printJSON := jsonFromContext(c)
+	museToken := c.String("muse-token")
 	endpoint := c.String("endpoint")
+
+	if museToken != "" {
+		return runMuseTokenLogin(c.Context, printJSON, endpoint, museToken)
+	}
+
+	// Manual Branch B: --access-key + --secret-key + --endpoint all required.
 	accessKey := c.String("access-key")
 	secretKey := c.String("secret-key")
+
+	if accessKey == "" || secretKey == "" || endpoint == "" {
+		return emitAuthResult(printJSON, false,
+			"provide either --muse-token or all of --endpoint, --access-key, --secret-key")
+	}
 
 	// Builder Warning B4: access_key_id must never start tok_ (Muse token misuse).
 	if strings.HasPrefix(accessKey, "tok_") {
 		return emitAuthResult(printJSON, false,
-			"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys — obtain S3 keys from the s3gateway admin API")
+			"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys")
 	}
 
 	// AC-2: verify TCP reachability within 30s before writing credentials.
-	// SF-2: use c.Context so Ctrl-C cancels the dial promptly.
 	if err := checkEndpointReachableCtx(c.Context, endpoint, 30*time.Second); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint in ~/.xns/credentials.", endpoint))
 	}
 
-	// AC-8c: translate unreachable endpoint error (already handled above, but
-	// ensure the credential file is not touched on any reachability failure).
 	creds := credentials.DefaultCredentials(endpoint, accessKey, secretKey, "", "")
 	if err := credentials.Save(creds); err != nil {
 		return emitAuthResult(printJSON, false,
@@ -95,6 +109,97 @@ func runAuthLogin(c *cli.Context) error {
 	}
 
 	return emitAuthResult(printJSON, true, "Credentials written to ~/.xns/credentials.")
+}
+
+// runMuseTokenLogin exchanges a Muse/Keycloak token for S3 IAM credentials
+// via the Relayer UI MC proxy (POST /api/v1/mc/user), then writes
+// ~/.xns/credentials. The S3 endpoint is derived from the Relayer UI URL
+// (same host, port 9000).
+func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToken string) error {
+	if uiEndpoint == "" {
+		uiEndpoint = "http://localhost:8888"
+	}
+
+	ak, sk, err := fetchCredsFromRelayer(ctx, uiEndpoint, museToken)
+	if err != nil {
+		return emitAuthResult(printJSON, false, err.Error())
+	}
+
+	s3Endpoint := deriveS3Endpoint(uiEndpoint)
+
+	creds := credentials.DefaultCredentials(s3Endpoint, ak, sk, "", museToken)
+	if err := credentials.Save(creds); err != nil {
+		return emitAuthResult(printJSON, false,
+			fmt.Sprintf("writing credentials: %v", err))
+	}
+
+	return emitAuthResult(printJSON, true, "Credentials written to ~/.xns/credentials.")
+}
+
+// fetchCredsFromRelayer calls POST <uiEndpoint>/api/v1/mc/user with the
+// provided Muse token and returns the IAM access/secret key pair.
+func fetchCredsFromRelayer(ctx context.Context, uiEndpoint, museToken string) (string, string, error) {
+	body, _ := json.Marshal(map[string]string{"user": "xns-cli"})
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		uiEndpoint+"/api/v1/mc/user", bytes.NewReader(body))
+	if err != nil {
+		return "", "", fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("keycloaktoken", museToken)
+
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("cannot reach Relayer at %s: %w", uiEndpoint, err)
+	}
+	defer resp.Body.Close()
+
+	var result map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return "", "", fmt.Errorf("parsing Relayer response: %w", err)
+	}
+
+	ak := stringField(result, "access_key", "AccessKey")
+	sk := stringField(result, "secret_key", "SecretKey")
+
+	if ak == "" || sk == "" {
+		msg := stringField(result, "message", "Message", "error", "Error")
+		if msg == "" {
+			msg = "no credentials in response"
+		}
+		// User may already exist — surface a helpful message.
+		return "", "", fmt.Errorf("Relayer: %s — if credentials already exist, use --access-key/--secret-key to reconfigure", msg)
+	}
+	return ak, sk, nil
+}
+
+// deriveS3Endpoint returns the S3 gateway URL from the Relayer UI URL.
+// Convention: UI runs on port 8888, S3 gateway on port 9000, same host.
+func deriveS3Endpoint(uiEndpoint string) string {
+	u, err := url.Parse(uiEndpoint)
+	if err != nil || u.Host == "" {
+		return uiEndpoint
+	}
+	host, _, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		host = u.Host
+	}
+	u.Host = net.JoinHostPort(host, "9000")
+	return u.String()
+}
+
+// stringField returns the first non-empty string value found under any of
+// the given keys in m.
+func stringField(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			if s, ok := v.(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 // checkEndpointReachable tries to open a TCP connection to the host extracted
@@ -107,15 +212,12 @@ func checkEndpointReachable(endpoint string, timeout time.Duration) error {
 // checkEndpointReachableCtx tries to open a TCP connection using ctx so that
 // Ctrl-C (context cancellation) interrupts the dial promptly (SF-2).
 func checkEndpointReachableCtx(ctx context.Context, endpoint string, timeout time.Duration) error {
-	// Strip scheme for net.Dial.
 	host := endpoint
 	host = strings.TrimPrefix(host, "https://")
 	host = strings.TrimPrefix(host, "http://")
-	// Strip path
 	if idx := strings.Index(host, "/"); idx >= 0 {
 		host = host[:idx]
 	}
-	// Ensure port for net.Dial — default to 443 for https, 80 for http or bare.
 	if !strings.Contains(host, ":") {
 		if strings.HasPrefix(endpoint, "https://") {
 			host = host + ":443"
