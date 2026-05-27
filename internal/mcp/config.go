@@ -96,25 +96,31 @@ func CheckNodeVersion() error {
 }
 
 // WriteConfig merges the relayer MCP entry into the Claude Desktop config file.
-// Pre-existing mcpServers keys are preserved. File is created if absent.
+// Pre-existing top-level keys (e.g. globalShortcut, theme) and pre-existing
+// mcpServers entries are preserved. File is created if absent.
 // configPath is the path to write (use ConfigPath() for the platform default).
 func WriteConfig(configPath string) error {
-	var cfg claudeDesktopConfig
-	cfg.MCPServers = make(map[string]json.RawMessage)
+	// Use map[string]json.RawMessage as the outer container so that unknown
+	// top-level keys (globalShortcut, theme, …) survive the round-trip.
+	topLevel := make(map[string]json.RawMessage)
 
 	// Read existing config if present.
 	if data, err := os.ReadFile(configPath); err == nil {
-		// Try parsing existing file; tolerate empty file.
 		if len(bytes.TrimSpace(data)) > 0 {
-			if jsonErr := json.Unmarshal(data, &cfg); jsonErr != nil {
+			if jsonErr := json.Unmarshal(data, &topLevel); jsonErr != nil {
 				return fmt.Errorf("parsing existing Claude config at %s: %w", configPath, jsonErr)
-			}
-			if cfg.MCPServers == nil {
-				cfg.MCPServers = make(map[string]json.RawMessage)
 			}
 		}
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("reading Claude config: %w", err)
+	}
+
+	// Decode the existing mcpServers map (may be absent).
+	mcpServers := make(map[string]json.RawMessage)
+	if raw, ok := topLevel["mcpServers"]; ok {
+		if jsonErr := json.Unmarshal(raw, &mcpServers); jsonErr != nil {
+			return fmt.Errorf("parsing existing mcpServers: %w", jsonErr)
+		}
 	}
 
 	// Write the relayer entry (upsert — overwrite existing relayer key if present).
@@ -126,10 +132,17 @@ func WriteConfig(configPath string) error {
 	if err != nil {
 		return fmt.Errorf("marshalling MCP entry: %w", err)
 	}
-	cfg.MCPServers[MCPServerKey] = json.RawMessage(entryData)
+	mcpServers[MCPServerKey] = json.RawMessage(entryData)
 
-	// Serialise the updated config.
-	out, err := json.MarshalIndent(cfg, "", "  ")
+	// Re-encode mcpServers back into the top-level map.
+	mcpData, err := json.Marshal(mcpServers)
+	if err != nil {
+		return fmt.Errorf("marshalling mcpServers: %w", err)
+	}
+	topLevel["mcpServers"] = json.RawMessage(mcpData)
+
+	// Serialise the full config (all top-level keys preserved).
+	out, err := json.MarshalIndent(topLevel, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshalling Claude config: %w", err)
 	}

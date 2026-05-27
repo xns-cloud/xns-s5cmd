@@ -224,6 +224,73 @@ func TestMCPEntryExactKeys(t *testing.T) {
 	}
 }
 
+// TestMCPConfigPreservesTopLevelKeys verifies MF-4: WriteConfig must not drop
+// top-level keys that are not mcpServers (globalShortcut, theme, etc.).
+func TestMCPConfigPreservesTopLevelKeys(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "claude_desktop_config.json")
+
+	// Seed config with an extra top-level key, a theme key, and a pre-existing mcpServer.
+	seed := map[string]interface{}{
+		"globalShortcut": "Ctrl+Space",
+		"theme":          "dark",
+		"mcpServers": map[string]interface{}{
+			"existing-server": map[string]interface{}{
+				"command": "python",
+				"args":    []string{"server.py"},
+			},
+		},
+	}
+	data, _ := json.MarshalIndent(seed, "", "  ")
+	if err := os.WriteFile(configPath, data, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteConfig(configPath); err != nil {
+		t.Fatalf("WriteConfig failed: %v", err)
+	}
+
+	result, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(result, &top); err != nil {
+		t.Fatalf("result not valid JSON: %v", err)
+	}
+
+	// All three original keys must still be present.
+	for _, k := range []string{"globalShortcut", "theme", "mcpServers"} {
+		if _, ok := top[k]; !ok {
+			t.Errorf("top-level key %q was dropped by WriteConfig", k)
+		}
+	}
+
+	// globalShortcut and theme must have their original values.
+	var shortcut string
+	if err := json.Unmarshal(top["globalShortcut"], &shortcut); err != nil || shortcut != "Ctrl+Space" {
+		t.Errorf("globalShortcut value changed: %s", top["globalShortcut"])
+	}
+	var theme string
+	if err := json.Unmarshal(top["theme"], &theme); err != nil || theme != "dark" {
+		t.Errorf("theme value changed: %s", top["theme"])
+	}
+
+	// Existing mcpServer entry must still be present.
+	var mcpServers map[string]json.RawMessage
+	if err := json.Unmarshal(top["mcpServers"], &mcpServers); err != nil {
+		t.Fatalf("mcpServers not parseable: %v", err)
+	}
+	if _, ok := mcpServers["existing-server"]; !ok {
+		t.Error("pre-existing mcpServers.existing-server was clobbered")
+	}
+	// Relayer entry must have been added.
+	if _, ok := mcpServers[MCPServerKey]; !ok {
+		t.Errorf("mcpServers.%q not written", MCPServerKey)
+	}
+}
+
 // helpers
 
 func keys(m map[string]json.RawMessage) []string {
