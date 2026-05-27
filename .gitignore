@@ -2,5 +2,7 @@
 .vscode/
 /s5cmd
 /s5cmd.exe
+/xns
+/xns.exe
 /*.iml
 .DS_Store
