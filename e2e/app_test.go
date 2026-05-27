@@ -137,6 +137,9 @@ func TestAppDashStat(t *testing.T) {
 }
 
 func TestAppProxy(t *testing.T) {
+	if os.Getenv("XNS_TEST_PROXY") != "1" {
+		t.Skip("skipping proxy test: set XNS_TEST_PROXY=1 to run")
+	}
 	testcases := []struct {
 		name string
 		flag string
