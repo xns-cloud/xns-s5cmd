@@ -172,7 +172,7 @@ func TestAuthLoginUnreachableErrorText(t *testing.T) {
 	// Simulate what runAuthLogin produces for the unreachable case (xns_auth.go:80).
 	// This anchors the AC-8c contract prefix without relying on fmt.Sprintf at test level.
 	const xnsPrefix = "Cannot reach XNS endpoint at "
-	msg := xnsPrefix + endpoint + " — check your endpoint and network connectivity"
+	msg := xnsPrefix + endpoint + " — check your endpoint in ~/.xns/credentials."
 	if !strings.HasPrefix(msg, xnsPrefix) {
 		t.Errorf("unreachable error must start with %q, got: %q", xnsPrefix, msg)
 	}

@@ -77,7 +77,7 @@ func runAuthLogin(c *cli.Context) error {
 	// AC-2: verify TCP reachability within 30s before writing credentials.
 	if err := checkEndpointReachable(endpoint, 30*time.Second); err != nil {
 		return emitAuthResult(printJSON, false,
-			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint and network connectivity", endpoint))
+			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint in ~/.xns/credentials.", endpoint))
 	}
 
 	// AC-8c: translate unreachable endpoint error (already handled above, but
