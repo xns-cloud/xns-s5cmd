@@ -240,7 +240,7 @@ func TestUsageError(t *testing.T) {
 	assertLines(t, result.Stdout(), map[int]compareFunc{})
 	assertLines(t, result.Stderr(), map[int]compareFunc{
 		0: equals("Incorrect Usage: flag provided but not defined: -recursive"),
-		1: equals("See 's5cmd --help' for usage"),
+		1: equals("See 'xns --help' for usage"),
 	})
 }
 
@@ -256,7 +256,7 @@ func TestInvalidLoglevel(t *testing.T) {
 
 	assertLines(t, result.Stderr(), map[int]compareFunc{
 		0: equals(`Incorrect Usage: invalid value "notexist" for flag -log: allowed values: [trace, debug, info, error]`),
-		1: equals("See 's5cmd --help' for usage"),
+		1: equals("See 'xns --help' for usage"),
 	})
 }
 

@@ -1,4 +1,121 @@
-[![Go Report](https://goreportcard.com/badge/github.com/peak/s5cmd/v2)](https://goreportcard.com/report/github.com/peak/s5cmd/v2) ![Github Actions Status](https://github.com/peak/s5cmd/actions/workflows/ci.yml/badge.svg)
+# xns — XNS Storage CLI
+
+`xns` is the first-party CLI for [XNS](https://xns.tech) storage. It provides
+S3-compatible object storage operations plus three XNS-specific verbs for account
+setup and Claude Desktop MCP integration.
+
+Built on [s5cmd](https://github.com/peak/s5cmd) v2.3.0 — inheriting its S3 command
+set and `--json` structured output.
+
+## XNS Quick Start
+
+### 1. Configure credentials (Branch B — operator S3 keys)
+
+Obtain S3 IAM keys from the s3gateway admin API (same workflow as `aws configure`):
+
+```bash
+xns auth login \
+  --endpoint https://s3.xns.tech \
+  --access-key XNSAK1A2B3C4D5E6F7G8 \
+  --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+```
+
+Credentials are written to `~/.xns/credentials` (mode 0600, JSON).
+
+### 2. Use S3 verbs
+
+```bash
+xns ls s3://                         # list buckets
+xns ls s3://my-bucket/               # list objects
+xns cp ./file.txt s3://my-bucket/    # upload
+xns cp s3://my-bucket/file.txt ./    # download
+```
+
+### 3. Pipeline-friendly JSON output
+
+Every S3 verb and every XNS verb supports `--json`:
+
+```bash
+xns --json ls s3://my-bucket/ | jq '.key'
+xns --json auth login --endpoint ... --access-key ... --secret-key ... | jq '.success'
+```
+
+### 4. Install Claude Desktop MCP in one command
+
+```bash
+xns mcp install
+```
+
+Writes the following block to your Claude Desktop config
+(`~/.config/claude/mcp.json` on Linux, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "relayer": {
+      "command": "npx",
+      "args": ["@xns/relayer-mcp@latest"]
+    }
+  }
+}
+```
+
+Requires Node.js 20+. Use `--print-config` to preview without writing.
+
+### 5. Register a new account
+
+```bash
+xns register \
+  --endpoint https://console.xns.tech \
+  --email you@example.com \
+  --password yourpassword \
+  --first-name Alice \
+  --last-name Example
+```
+
+Registers via E2 API, announces the email-verification step, polls every 15s,
+and writes `~/.xns/credentials` on confirmation.
+
+## XNS Verb Reference
+
+| Verb | Flags | Description |
+|------|-------|-------------|
+| `xns auth login` | `--endpoint`, `--access-key`, `--secret-key` | Write S3 IAM keys to `~/.xns/credentials` |
+| `xns register` | `--endpoint`, `--email`, `--password`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
+| `xns mcp install` | `--print-config` | Write `npx @xns/relayer-mcp@latest` Claude Desktop config |
+
+All three verbs support `--json` for machine-readable output.
+
+## `~/.xns/credentials` Format
+
+```json
+{
+  "version": 1,
+  "profiles": {
+    "default": {
+      "endpoint": "https://s3.xns.tech",
+      "access_key_id": "XNSAK1A2B3C4D5E6F7G8",
+      "secret_access_key": "wJalr...",
+      "cost_center_id": "cc-...",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "default"
+}
+```
+
+## Known Gaps
+
+See `KNOWN-GAP.md` — Branch B alpha, darwin Gatekeeper quarantine, CI publish pending RF-E10-2.
+
+---
+
+## Inherited S3 Command Set (from s5cmd v2.3.0)
+
+The sections below document the inherited s5cmd S3 operations. All work unchanged;
+use `xns` as the binary name.
+
+[![Go Report](https://goreportcard.com/badge/github.com/peak/s5cmd/v2)](https://goreportcard.com/report/github.com/peak/s5cmd/v2)
 
 ![](./doc/s5cmd_header.jpg)
 
