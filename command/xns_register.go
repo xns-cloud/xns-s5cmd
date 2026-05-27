@@ -102,8 +102,10 @@ func runRegister(c *cli.Context) error {
 	switch state {
 	case register.VerifiedTrue:
 		// AC-4: write credentials and report success.
+		// SF-1: Endpoint here is the Console URL, not the S3 endpoint.
+		// Leave S3 endpoint blank — user must run `xns auth login` to configure it.
 		creds := credentials.DefaultCredentials(
-			endpoint, "", "", "", "",
+			"", "", "", "", "",
 		)
 		if saveErr := credentials.Save(creds); saveErr != nil {
 			return emitRegisterResult(printJSON, false, "", fmt.Sprintf("writing credentials: %v", saveErr))
