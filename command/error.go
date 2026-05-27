@@ -1,9 +1,11 @@
 package command
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/hashicorp/go-multierror"
 
 	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
@@ -34,10 +36,14 @@ func printError(command, op string, err error) {
 		return
 	}
 
+	// Translate well-known XNS/S3 error codes to user-facing messages (AC-8a/8b).
+	err = translateXNSError(err)
+
 	// check if we have our own error type
 	{
 		cerr, ok := err.(*errorpkg.Error)
 		if ok {
+			cerr.Err = translateXNSError(cerr.Err)
 			msg := log.ErrorMessage{
 				Err:       cleanupError(cerr.Err),
 				Command:   cerr.FullCommand(),
@@ -83,6 +89,40 @@ func printError(command, op string, err error) {
 		Operation: op,
 	}
 	log.Error(msg)
+}
+
+// translateXNSError maps well-known S3 error codes to XNS-branded messages
+// (AC-8a, AC-8b). Returns the original error unchanged for all other codes.
+//
+//   - QuotaExceeded (AC-8a): returns the verbatim <Message> from the S3 XML
+//     response, which describes the quota that was hit.
+//   - InvalidAccessKeyId / SignatureDoesNotMatch (AC-8b): returns a fixed
+//     "Invalid XNS credentials" guidance string.
+func translateXNSError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	var awsErr awserr.Error
+	if !errors.As(err, &awsErr) {
+		return err
+	}
+
+	switch awsErr.Code() {
+	case "QuotaExceeded":
+		// AC-8a: pass through the gateway's <Message> verbatim.
+		msg := awsErr.Message()
+		if msg == "" {
+			msg = "quota exceeded"
+		}
+		return fmt.Errorf("%s", msg)
+
+	case "InvalidAccessKeyId", "SignatureDoesNotMatch":
+		// AC-8b: replace with actionable XNS guidance.
+		return fmt.Errorf("Invalid XNS credentials — run `xns auth login` to reconfigure.")
+	}
+
+	return err
 }
 
 // cleanupError converts multiline messages into
