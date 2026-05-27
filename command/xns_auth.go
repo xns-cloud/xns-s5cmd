@@ -58,6 +58,10 @@ func newAuthLoginCommand() *cli.Command {
 				Usage:   "Muse/Keycloak token — fetches S3 IAM keys from Relayer automatically",
 			},
 			&cli.StringFlag{
+				Name:  "cost-center-id",
+				Usage: "cost center ID (installation_id from claim — optional, used with --muse-token)",
+			},
+			&cli.StringFlag{
 				Name:    "access-key",
 				Aliases: []string{"access-key-id"},
 				Usage:   "S3 IAM access key ID (manual — from s3gateway admin API)",
@@ -78,7 +82,7 @@ func runAuthLogin(c *cli.Context) error {
 	endpoint := c.String("endpoint")
 
 	if museToken != "" {
-		return runMuseTokenLogin(c.Context, printJSON, endpoint, museToken)
+		return runMuseTokenLogin(c.Context, printJSON, endpoint, museToken, c.String("cost-center-id"))
 	}
 
 	// Manual Branch B: --access-key + --secret-key + --endpoint all required.
@@ -115,7 +119,7 @@ func runAuthLogin(c *cli.Context) error {
 // via the Relayer UI MC proxy (POST /api/v1/mc/user), then writes
 // ~/.xns/credentials. The S3 endpoint is derived from the Relayer UI URL
 // (same host, port 9000).
-func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToken string) error {
+func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToken, costCenterID string) error {
 	if uiEndpoint == "" {
 		uiEndpoint = "http://localhost:8888"
 	}
@@ -127,7 +131,7 @@ func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToke
 
 	s3Endpoint := deriveS3Endpoint(uiEndpoint)
 
-	creds := credentials.DefaultCredentials(s3Endpoint, ak, sk, "", museToken)
+	creds := credentials.DefaultCredentials(s3Endpoint, ak, sk, costCenterID, museToken)
 	if err := credentials.Save(creds); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("writing credentials: %v", err))
