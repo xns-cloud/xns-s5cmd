@@ -8,6 +8,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
+	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
 	"gitlab.com/scpcorp/xns-s5cmd/log"
 	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
 	"gitlab.com/scpcorp/xns-s5cmd/parallel"
@@ -120,6 +121,20 @@ var app = &cli.App{
 
 		if isStat {
 			stat.InitStat()
+		}
+
+		// Inject ~/.xns/credentials into AWS SDK env vars if not already set.
+		// AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY take precedence if present.
+		if os.Getenv("AWS_ACCESS_KEY_ID") == "" {
+			if creds, err := credentials.Load(); err == nil {
+				profile := creds.Profiles[creds.ActiveProfile]
+				os.Setenv("AWS_ACCESS_KEY_ID", profile.AccessKeyID)
+				os.Setenv("AWS_SECRET_ACCESS_KEY", profile.SecretAccessKey)
+				if endpointURL == "" && profile.Endpoint != "" {
+					endpointURL = profile.Endpoint
+					c.Set("endpoint-url", profile.Endpoint) //nolint:errcheck
+				}
+			}
 		}
 
 		if endpointURL != "" {
