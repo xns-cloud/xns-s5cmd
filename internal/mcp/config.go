@@ -1,0 +1,146 @@
+// Package mcp handles writing the Claude Desktop MCP config for the
+// @xns/relayer-mcp npx package (AC-9).
+package mcp
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+)
+
+// MCPServerEntry is the entry written under mcpServers in the Claude Desktop config.
+// Key: "relayer" (Coordinator override — matches E1's product name, NOT "xns-relayer").
+const MCPServerKey = "relayer"
+
+// MCPServerEntry is the npx config block for @xns/relayer-mcp.
+// No env block — the MCP self-configures at runtime (Builder Warning B2).
+type MCPServerEntry struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+}
+
+// claudeDesktopConfig is the top-level shape of the Claude Desktop config file.
+type claudeDesktopConfig struct {
+	MCPServers map[string]json.RawMessage `json:"mcpServers"`
+}
+
+// ConfigPath returns the platform-appropriate path to the Claude Desktop config file.
+func ConfigPath() (string, error) {
+	switch runtime.GOOS {
+	case "darwin":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("cannot determine home directory: %w", err)
+		}
+		return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json"), nil
+	case "windows":
+		appdata := os.Getenv("APPDATA")
+		if appdata == "" {
+			return "", fmt.Errorf("%%APPDATA%% not set")
+		}
+		return filepath.Join(appdata, "Claude", "claude_desktop_config.json"), nil
+	default:
+		// Linux and other POSIX
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("cannot determine home directory: %w", err)
+		}
+		return filepath.Join(home, ".config", "claude", "mcp.json"), nil
+	}
+}
+
+// EntryJSON returns the JSON block for the mcpServers.relayer entry.
+func EntryJSON() (string, error) {
+	entry := MCPServerEntry{
+		Command: "npx",
+		Args:    []string{"@xns/relayer-mcp@latest"},
+	}
+	outer := map[string]interface{}{
+		"mcpServers": map[string]interface{}{
+			MCPServerKey: entry,
+		},
+	}
+	data, err := json.MarshalIndent(outer, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("marshalling MCP entry: %w", err)
+	}
+	return string(data), nil
+}
+
+// CheckNodeVersion verifies that `node` is present and returns version >= 20.
+// Returns an error if absent or version < 20.
+func CheckNodeVersion() error {
+	out, err := exec.Command("node", "--version").Output()
+	if err != nil {
+		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
+	}
+
+	ver := strings.TrimSpace(string(out))
+	// Format: "v20.11.0"
+	ver = strings.TrimPrefix(ver, "v")
+	parts := strings.SplitN(ver, ".", 2)
+	if len(parts) < 1 {
+		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
+	}
+	major, err := strconv.Atoi(parts[0])
+	if err != nil || major < 20 {
+		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
+	}
+	return nil
+}
+
+// WriteConfig merges the relayer MCP entry into the Claude Desktop config file.
+// Pre-existing mcpServers keys are preserved. File is created if absent.
+// configPath is the path to write (use ConfigPath() for the platform default).
+func WriteConfig(configPath string) error {
+	var cfg claudeDesktopConfig
+	cfg.MCPServers = make(map[string]json.RawMessage)
+
+	// Read existing config if present.
+	if data, err := os.ReadFile(configPath); err == nil {
+		// Try parsing existing file; tolerate empty file.
+		if len(bytes.TrimSpace(data)) > 0 {
+			if jsonErr := json.Unmarshal(data, &cfg); jsonErr != nil {
+				return fmt.Errorf("parsing existing Claude config at %s: %w", configPath, jsonErr)
+			}
+			if cfg.MCPServers == nil {
+				cfg.MCPServers = make(map[string]json.RawMessage)
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("reading Claude config: %w", err)
+	}
+
+	// Write the relayer entry (upsert — overwrite existing relayer key if present).
+	entry := MCPServerEntry{
+		Command: "npx",
+		Args:    []string{"@xns/relayer-mcp@latest"},
+	}
+	entryData, err := json.Marshal(entry)
+	if err != nil {
+		return fmt.Errorf("marshalling MCP entry: %w", err)
+	}
+	cfg.MCPServers[MCPServerKey] = json.RawMessage(entryData)
+
+	// Serialise the updated config.
+	out, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshalling Claude config: %w", err)
+	}
+
+	// Ensure parent directory exists.
+	if err := os.MkdirAll(filepath.Dir(configPath), 0750); err != nil {
+		return fmt.Errorf("creating config directory: %w", err)
+	}
+
+	if err := os.WriteFile(configPath, out, 0644); err != nil {
+		return fmt.Errorf("writing Claude config: %w", err)
+	}
+	return nil
+}
