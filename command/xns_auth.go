@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -79,7 +80,8 @@ func runAuthLogin(c *cli.Context) error {
 	}
 
 	// AC-2: verify TCP reachability within 30s before writing credentials.
-	if err := checkEndpointReachable(endpoint, 30*time.Second); err != nil {
+	// SF-2: use c.Context so Ctrl-C cancels the dial promptly.
+	if err := checkEndpointReachableCtx(c.Context, endpoint, 30*time.Second); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint in ~/.xns/credentials.", endpoint))
 	}
@@ -97,7 +99,14 @@ func runAuthLogin(c *cli.Context) error {
 
 // checkEndpointReachable tries to open a TCP connection to the host extracted
 // from endpoint. Returns nil if reachable within timeout.
+// Kept for tests; production code uses checkEndpointReachableCtx.
 func checkEndpointReachable(endpoint string, timeout time.Duration) error {
+	return checkEndpointReachableCtx(context.Background(), endpoint, timeout)
+}
+
+// checkEndpointReachableCtx tries to open a TCP connection using ctx so that
+// Ctrl-C (context cancellation) interrupts the dial promptly (SF-2).
+func checkEndpointReachableCtx(ctx context.Context, endpoint string, timeout time.Duration) error {
 	// Strip scheme for net.Dial.
 	host := endpoint
 	host = strings.TrimPrefix(host, "https://")
@@ -115,7 +124,9 @@ func checkEndpointReachable(endpoint string, timeout time.Duration) error {
 		}
 	}
 
-	conn, err := net.DialTimeout("tcp", host, timeout)
+	dialCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", host)
 	if err != nil {
 		return fmt.Errorf("cannot reach %s: %w", host, err)
 	}
