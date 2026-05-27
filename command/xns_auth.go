@@ -40,6 +40,10 @@ func newAuthLoginCommand() *cli.Command {
 		Usage:     "configure XNS credentials from S3 IAM keys",
 		ArgsUsage: " ",
 		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:  "json",
+				Usage: "emit JSON output",
+			},
 			&cli.StringFlag{
 				Name:     "endpoint",
 				Usage:    "XNS S3 endpoint URL (e.g. https://s3.xns.tech)",
@@ -63,7 +67,7 @@ func newAuthLoginCommand() *cli.Command {
 }
 
 func runAuthLogin(c *cli.Context) error {
-	printJSON := c.Bool("json")
+	printJSON := jsonFromContext(c)
 	endpoint := c.String("endpoint")
 	accessKey := c.String("access-key")
 	secretKey := c.String("secret-key")
@@ -117,6 +121,18 @@ func checkEndpointReachable(endpoint string, timeout time.Duration) error {
 	}
 	conn.Close()
 	return nil
+}
+
+// jsonFromContext returns true if --json was set at the current subcommand
+// level or at any parent context (e.g. `xns --json auth login` or
+// `xns auth login --json` both return true).
+func jsonFromContext(c *cli.Context) bool {
+	for _, ctx := range c.Lineage() {
+		if ctx.Bool("json") {
+			return true
+		}
+	}
+	return false
 }
 
 func emitAuthResult(printJSON bool, success bool, msg string) error {

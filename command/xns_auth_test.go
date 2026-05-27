@@ -1,7 +1,10 @@
 package command
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/urfave/cli/v2"
 
 	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
 )
@@ -180,6 +185,100 @@ func TestAuthLoginUnreachableErrorText(t *testing.T) {
 	if strings.Contains(msg, "dial tcp") || strings.Contains(msg, "connection refused") {
 		t.Errorf("raw TCP error text leaked into user message: %q", msg)
 	}
+}
+
+// captureStdout redirects os.Stdout to a pipe and returns the captured output
+// after calling fn. It restores os.Stdout before returning.
+func captureStdout(fn func()) string {
+	r, w, _ := os.Pipe()
+	old := os.Stdout
+	os.Stdout = w
+	fn()
+	w.Close()
+	os.Stdout = old
+	var buf bytes.Buffer
+	io.Copy(&buf, r)
+	r.Close()
+	return buf.String()
+}
+
+// TestAuthLoginJSONFlagGlobalPosition verifies that `xns --json auth login ...`
+// (global position) emits JSON output — regression guard for MF-1.
+func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	args := []string{"xns", "--json", "auth", "login",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+
+	out := captureStdout(func() {
+		Main(context.Background(), args) //nolint:errcheck
+	})
+
+	line := strings.TrimSpace(out)
+	var result map[string]interface{}
+	if err := json.Unmarshal([]byte(line), &result); err != nil {
+		t.Fatalf("global --json: output not valid JSON: %v\noutput: %q", err, line)
+	}
+	if v, _ := result["success"].(bool); !v {
+		t.Errorf("global --json: expected success=true, got: %s", line)
+	}
+}
+
+// TestAuthLoginJSONFlagSubcommandPosition verifies MF-1 / AC-7:
+// `xns auth login --json ...` (flag in subcommand position) must not exit 1
+// with "flag provided but not defined: -json".
+// This test invokes the CLI parser directly via app.Run (not Main, to avoid
+// the package-level log channel being closed between calls).
+func TestAuthLoginJSONFlagSubcommandPosition(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	// Build a fresh app instance to avoid the global log.Close() issue.
+	testApp := buildTestApp()
+	args := []string{"xns", "auth", "login", "--json",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+
+	out := captureStdout(func() {
+		testApp.Run(args) //nolint:errcheck
+	})
+
+	line := strings.TrimSpace(out)
+	if line == "" {
+		t.Fatal("subcommand --json: expected JSON on stdout, got empty")
+	}
+	var result map[string]interface{}
+	if err := json.Unmarshal([]byte(line), &result); err != nil {
+		t.Fatalf("subcommand --json: output not valid JSON: %v\noutput: %q", err, line)
+	}
+	if v, _ := result["success"].(bool); !v {
+		t.Errorf("subcommand --json: expected success=true, got: %s", line)
+	}
+}
+
+// buildTestApp builds a minimal cli.App suitable for parser tests, without
+// the global log goroutine (avoids closed-channel panics when called repeatedly).
+func buildTestApp() *cli.App {
+	a := &cli.App{
+		Name:  "xns",
+		Flags: app.Flags,
+	}
+	a.Commands = Commands()
+	return a
 }
 
 // overrideHomeAuth overrides HOME for credential store tests.

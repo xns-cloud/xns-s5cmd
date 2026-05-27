@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/urfave/cli/v2"
 
 	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
 	"gitlab.com/scpcorp/xns-s5cmd/internal/mcp"
@@ -128,6 +131,56 @@ func TestMCPInstallNoEnvBlock(t *testing.T) {
 	}
 	if jsonContains(block, "env") {
 		t.Error("MCP config must not contain an env block (Builder Warning B2)")
+	}
+}
+
+// TestMCPInstallJSONFlagSubcommandPosition verifies MF-1 / AC-7:
+// `xns mcp install --json` (flag in subcommand position) must not exit 1 with
+// "flag provided but not defined: -json". We test the no-credentials error path
+// since that doesn't need node or a live endpoint but still exercises the parser.
+func TestMCPInstallJSONFlagSubcommandPosition(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "global_position",
+			args: []string{"xns", "--json", "mcp", "install"},
+		},
+		{
+			name: "subcommand_position",
+			args: []string{"xns", "mcp", "install", "--json"},
+		},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			overrideMCPHome(t, dir)
+			// No credentials file — ErrNoCredentials path exercises JSON output.
+
+			// Suppress os.Exit so cli.Exit("",1) doesn't kill the test process.
+			old := cli.OsExiter
+			cli.OsExiter = func(int) {}
+			t.Cleanup(func() { cli.OsExiter = old })
+
+			// Use a fresh app to avoid the global log channel being closed between runs.
+			testApp := buildTestApp()
+
+			line := captureStdout(func() {
+				testApp.Run(tc.args) //nolint:errcheck
+			})
+			line = strings.TrimSpace(line)
+			if line == "" {
+				t.Fatalf("%s: expected JSON output on stdout, got empty", tc.name)
+			}
+			var result map[string]interface{}
+			if err := json.Unmarshal([]byte(line), &result); err != nil {
+				t.Fatalf("%s: output is not valid JSON: %v\noutput: %q", tc.name, err, line)
+			}
+			if v, _ := result["success"].(bool); v {
+				t.Errorf("%s: expected success=false (no credentials), got success=true", tc.name)
+			}
+		})
 	}
 }
 

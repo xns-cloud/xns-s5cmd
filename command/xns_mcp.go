@@ -40,6 +40,10 @@ func newMCPInstallCommand() *cli.Command {
 		ArgsUsage: " ",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
+				Name:  "json",
+				Usage: "emit JSON output",
+			},
+			&cli.BoolFlag{
 				Name:  "print-config",
 				Usage: "print the MCP config block to stdout without writing (no Node check)",
 			},
@@ -49,7 +53,7 @@ func newMCPInstallCommand() *cli.Command {
 }
 
 func runMCPInstall(c *cli.Context) error {
-	printJSON := c.Bool("json")
+	printJSON := jsonFromContext(c)
 	printConfig := c.Bool("print-config")
 
 	// --print-config: print block without writing, without Node check.

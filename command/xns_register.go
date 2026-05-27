@@ -26,6 +26,10 @@ func NewRegisterCommand() *cli.Command {
 		Usage:     "create a new XNS account and configure credentials",
 		ArgsUsage: " ",
 		Flags: []cli.Flag{
+			&cli.BoolFlag{
+				Name:  "json",
+				Usage: "emit JSON output",
+			},
 			&cli.StringFlag{
 				Name:     "endpoint",
 				Usage:    "XNS Console endpoint (e.g. https://console.xns.tech)",
@@ -55,7 +59,7 @@ func NewRegisterCommand() *cli.Command {
 }
 
 func runRegister(c *cli.Context) error {
-	printJSON := c.Bool("json")
+	printJSON := jsonFromContext(c)
 	endpoint := c.String("endpoint")
 	email := c.String("email")
 	password := c.String("password")
