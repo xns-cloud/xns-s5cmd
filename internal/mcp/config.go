@@ -139,8 +139,14 @@ func WriteConfig(configPath string) error {
 		return fmt.Errorf("creating config directory: %w", err)
 	}
 
-	if err := os.WriteFile(configPath, out, 0644); err != nil {
-		return fmt.Errorf("writing Claude config: %w", err)
+	// Atomic write: write to a temp file in the same directory then rename.
+	tmp := configPath + ".tmp"
+	if err := os.WriteFile(tmp, out, 0644); err != nil {
+		return fmt.Errorf("writing Claude config (tmp): %w", err)
+	}
+	defer func() { _ = os.Remove(tmp) }() // clean up on rename failure
+	if err := os.Rename(tmp, configPath); err != nil {
+		return fmt.Errorf("installing Claude config: %w", err)
 	}
 	return nil
 }
