@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -103,7 +104,7 @@ func (c *Client) Register(ctx context.Context, req RegisterRequest) (*RegisterRe
 	if msg == "" {
 		msg = fmt.Sprintf("registration failed (HTTP %d)", resp.StatusCode)
 	}
-	return &result, resp.StatusCode, fmt.Errorf("%s", msg)
+	return &result, resp.StatusCode, errors.New(msg)
 }
 
 // CheckEmailVerified calls GET /api/auth/email-verified?email=<email> once
