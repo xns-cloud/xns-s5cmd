@@ -49,7 +49,7 @@ func TestAuthLoginJSONOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		if err := json.Unmarshal(data, &parsed); err != nil {
 			t.Fatalf("output is not valid JSON: %v", err)
 		}
@@ -61,7 +61,7 @@ func TestAuthLoginJSONOutput(t *testing.T) {
 	t.Run("failure", func(t *testing.T) {
 		result := authResult{Success: false, Error: "Cannot reach XNS endpoint at https://s3.xns.tech"}
 		data, _ := json.Marshal(result)
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
 		if v, ok := parsed["success"].(bool); !ok || v {
 			t.Error("expected success=false in JSON")
@@ -223,7 +223,7 @@ func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
 	})
 
 	line := strings.TrimSpace(out)
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal([]byte(line), &result); err != nil {
 		t.Fatalf("global --json: output not valid JSON: %v\noutput: %q", err, line)
 	}
@@ -261,7 +261,7 @@ func TestAuthLoginJSONFlagSubcommandPosition(t *testing.T) {
 	if line == "" {
 		t.Fatal("subcommand --json: expected JSON on stdout, got empty")
 	}
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal([]byte(line), &result); err != nil {
 		t.Fatalf("subcommand --json: output not valid JSON: %v\noutput: %q", err, line)
 	}

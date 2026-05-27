@@ -125,7 +125,7 @@ func TestFiveKeySchema(t *testing.T) {
 
 	// Parse into a generic map to count JSON keys at the profiles.default level.
 	var raw struct {
-		Profiles map[string]map[string]interface{} `json:"profiles"`
+		Profiles map[string]map[string]any `json:"profiles"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatalf("parsing serialised credentials: %v", err)
@@ -190,7 +190,7 @@ func TestVersionIsInteger(t *testing.T) {
 }
 
 // keys returns the key names of a map (helper for error output).
-func keys(m map[string]interface{}) []string {
+func keys(m map[string]any) []string {
 	var ks []string
 	for k := range m {
 		ks = append(ks, k)

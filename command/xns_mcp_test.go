@@ -30,7 +30,7 @@ func TestMCPInstallNoCredentials(t *testing.T) {
 	errMsg := "No XNS credentials found — run `xns auth login` first"
 	result := mcpResult{Success: false, Error: errMsg}
 	data, _ := json.Marshal(result)
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	json.Unmarshal(data, &parsed)
 	if v, _ := parsed["success"].(bool); v {
 		t.Error("expected success=false when no credentials")
@@ -80,7 +80,7 @@ func TestMCPInstallJSONShape(t *testing.T) {
 	t.Run("success_shape", func(t *testing.T) {
 		result := mcpResult{Success: true, Message: "MCP config written."}
 		data, _ := json.Marshal(result)
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
 		if v, _ := parsed["success"].(bool); !v {
 			t.Error("expected success=true")
@@ -89,7 +89,7 @@ func TestMCPInstallJSONShape(t *testing.T) {
 	t.Run("failure_shape", func(t *testing.T) {
 		result := mcpResult{Success: false, Error: "No XNS credentials found — run `xns auth login` first"}
 		data, _ := json.Marshal(result)
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
 		if v, _ := parsed["success"].(bool); v {
 			t.Error("expected success=false")
@@ -111,7 +111,7 @@ func TestMCPInstallPrintConfig(t *testing.T) {
 		t.Fatalf("EntryJSON failed: %v", err)
 	}
 
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	if err := json.Unmarshal([]byte(block), &parsed); err != nil {
 		t.Fatalf("EntryJSON not valid JSON: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestMCPInstallJSONFlagSubcommandPosition(t *testing.T) {
 			if line == "" {
 				t.Fatalf("%s: expected JSON output on stdout, got empty", tc.name)
 			}
-			var result map[string]interface{}
+			var result map[string]any
 			if err := json.Unmarshal([]byte(line), &result); err != nil {
 				t.Fatalf("%s: output is not valid JSON: %v\noutput: %q", tc.name, err, line)
 			}
@@ -215,7 +215,7 @@ func jsonContains(s, key string) bool {
 }
 
 func jsonContainsKey(s, key string) bool {
-	var raw map[string]interface{}
+	var raw map[string]any
 	if err := json.Unmarshal([]byte(s), &raw); err != nil {
 		return false
 	}
@@ -225,9 +225,9 @@ func jsonContainsKey(s, key string) bool {
 	}
 	// Check one level deep.
 	for _, v := range raw {
-		if nested, ok := v.(map[string]interface{}); ok {
+		if nested, ok := v.(map[string]any); ok {
 			for _, nv := range nested {
-				if nmap, ok := nv.(map[string]interface{}); ok {
+				if nmap, ok := nv.(map[string]any); ok {
 					if _, found := nmap[key]; found {
 						return true
 					}

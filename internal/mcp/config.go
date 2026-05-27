@@ -61,8 +61,8 @@ func EntryJSON() (string, error) {
 		Command: "npx",
 		Args:    []string{"@xns/relayer-mcp@latest"},
 	}
-	outer := map[string]interface{}{
-		"mcpServers": map[string]interface{}{
+	outer := map[string]any{
+		"mcpServers": map[string]any{
 			MCPServerKey: entry,
 		},
 	}

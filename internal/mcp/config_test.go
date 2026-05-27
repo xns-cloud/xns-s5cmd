@@ -51,9 +51,9 @@ func TestMergeNoClobber(t *testing.T) {
 	configPath := filepath.Join(dir, "mcp.json")
 
 	// Seed with an existing server entry.
-	existing := map[string]interface{}{
-		"mcpServers": map[string]interface{}{
-			"other-server": map[string]interface{}{
+	existing := map[string]any{
+		"mcpServers": map[string]any{
+			"other-server": map[string]any{
 				"command": "python",
 				"args":    []string{"server.py"},
 			},
@@ -164,12 +164,12 @@ func TestPrintConfig(t *testing.T) {
 		t.Fatalf("EntryJSON failed: %v", err)
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal([]byte(block), &result); err != nil {
 		t.Fatalf("EntryJSON output is not valid JSON: %v", err)
 	}
 
-	servers, ok := result["mcpServers"].(map[string]interface{})
+	servers, ok := result["mcpServers"].(map[string]any)
 	if !ok {
 		t.Fatal("missing mcpServers in EntryJSON output")
 	}
@@ -231,11 +231,11 @@ func TestMCPConfigPreservesTopLevelKeys(t *testing.T) {
 	configPath := filepath.Join(dir, "claude_desktop_config.json")
 
 	// Seed config with an extra top-level key, a theme key, and a pre-existing mcpServer.
-	seed := map[string]interface{}{
+	seed := map[string]any{
 		"globalShortcut": "Ctrl+Space",
 		"theme":          "dark",
-		"mcpServers": map[string]interface{}{
-			"existing-server": map[string]interface{}{
+		"mcpServers": map[string]any{
+			"existing-server": map[string]any{
 				"command": "python",
 				"args":    []string{"server.py"},
 			},

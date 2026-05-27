@@ -17,7 +17,7 @@ func TestRegisterJSONShape(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		if err := json.Unmarshal(data, &parsed); err != nil {
 			t.Fatalf("not valid JSON: %v", err)
 		}
@@ -35,7 +35,7 @@ func TestRegisterJSONShape(t *testing.T) {
 			Error:   `email "typo@example.com" is not recognised`,
 		}
 		data, _ := json.Marshal(result)
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
 		if v, _ := parsed["success"].(bool); v {
 			t.Error("expected success=false")
@@ -89,7 +89,7 @@ func TestRegisterAccountReadyMessage(t *testing.T) {
 	expected := "Account ready. Credentials written to ~/.xns/credentials."
 	result := registerResult{Success: true, Message: expected}
 	data, _ := json.Marshal(result)
-	var parsed map[string]interface{}
+	var parsed map[string]any
 	json.Unmarshal(data, &parsed)
 	if parsed["message"] != expected {
 		t.Errorf("expected exact success message, got: %v", parsed["message"])
