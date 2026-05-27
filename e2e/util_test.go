@@ -368,7 +368,7 @@ func goBuildS5cmd() func() {
 		panic(err)
 	}
 
-	s5cmd := "s5cmd"
+	s5cmd := "xns"
 	if runtime.GOOS == "windows" {
 		s5cmd += ".exe"
 	}
