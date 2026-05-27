@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 // ErrNoCredentials is returned when the credentials file does not exist.
@@ -89,19 +88,13 @@ func Save(creds *Credentials) error {
 		return fmt.Errorf("writing credentials file: %w", err)
 	}
 
-	if runtime.GOOS == "windows" {
-		// On Windows os.WriteFile with 0600 is best-effort; rename replaces atomically.
-		if err := os.Rename(tmp, path); err != nil {
-			return fmt.Errorf("installing credentials file: %w", err)
-		}
-	} else {
-		if err := os.Rename(tmp, path); err != nil {
-			return fmt.Errorf("installing credentials file: %w", err)
-		}
-		// Ensure final file has 0600; WriteFile already set this but enforce post-rename.
-		if err := os.Chmod(path, 0600); err != nil {
-			return fmt.Errorf("setting credentials file permissions: %w", err)
-		}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("installing credentials file: %w", err)
+	}
+
+	// Enforce owner-only permissions after rename (platform-specific).
+	if err := enforceOwnerOnlyACL(path); err != nil {
+		return fmt.Errorf("setting credentials file permissions: %w", err)
 	}
 
 	return nil
