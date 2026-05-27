@@ -1,4 +1,4 @@
-module github.com/peak/s5cmd/v2
+module gitlab.com/scpcorp/xns-s5cmd
 
 go 1.20
 

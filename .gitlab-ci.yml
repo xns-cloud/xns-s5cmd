@@ -1,0 +1,57 @@
+image: golang:1.20
+
+variables:
+  GOFLAGS: "-mod=vendor"
+
+stages:
+  - test
+  - build
+
+test:
+  stage: test
+  script:
+    - go fmt ./...
+    - go vet ./...
+    - go test ./...
+  only:
+    - branches
+    - merge_requests
+
+build-linux-amd64:
+  stage: build
+  variables:
+    GOOS: linux
+    GOARCH: amd64
+    CGO_ENABLED: "0"
+  script:
+    - go build -ldflags "-s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version=${CI_COMMIT_TAG:-snapshot} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=${CI_COMMIT_SHORT_SHA}" -o dist/xns-linux-amd64 .
+  artifacts:
+    paths:
+      - dist/xns-linux-amd64
+  only:
+    - tags
+    - branches
+
+build-darwin-arm64:
+  stage: build
+  variables:
+    GOOS: darwin
+    GOARCH: arm64
+    CGO_ENABLED: "0"
+  script:
+    - go build -ldflags "-s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version=${CI_COMMIT_TAG:-snapshot} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=${CI_COMMIT_SHORT_SHA}" -o dist/xns-darwin-arm64 .
+  artifacts:
+    paths:
+      - dist/xns-darwin-arm64
+  only:
+    - tags
+    - branches
+
+# goreleaser release job — gated on RF-E10-2 (upload mechanism to releases.scpri.me/xns-cli/)
+# TODO(RF-E10-2): enable once upload mechanism confirmed by DevOps
+.release-placeholder:
+  stage: build
+  script:
+    - curl -sL https://goreleaser.com/static/run | bash
+  only:
+    - tags

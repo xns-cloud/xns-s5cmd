@@ -1,8 +1,8 @@
 package command
 
 import (
-	errorpkg "github.com/peak/s5cmd/v2/error"
-	"github.com/peak/s5cmd/v2/storage"
+	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
 )
 
 // SyncStrategy is the interface to make decision whether given source object should be synced

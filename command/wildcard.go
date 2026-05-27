@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/peak/s5cmd/v2/storage"
-	"github.com/peak/s5cmd/v2/strutil"
+	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	"gitlab.com/scpcorp/xns-s5cmd/strutil"
 )
 
 // createRegexFromWildcard creates regex strings from wildcard.

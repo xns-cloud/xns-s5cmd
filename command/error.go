@@ -6,9 +6,9 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 
-	errorpkg "github.com/peak/s5cmd/v2/error"
-	"github.com/peak/s5cmd/v2/log"
-	"github.com/peak/s5cmd/v2/storage/url"
+	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
+	"gitlab.com/scpcorp/xns-s5cmd/log"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 func printDebug(op string, err error, urls ...*url.URL) {

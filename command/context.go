@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/peak/s5cmd/v2/storage/url"
 	"github.com/urfave/cli/v2"
+	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 func commandFromContext(c *cli.Context) string {

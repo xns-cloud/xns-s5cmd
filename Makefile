@@ -5,7 +5,7 @@ all: clean build check test
 
 VERSION := `git describe --abbrev=0 --tags || echo "0.0.0"`
 BUILD := `git rev-parse --short HEAD`
-LDFLAGS=-ldflags "-X=github.com/peak/s5cmd/v2/version.Version=$(VERSION) -X=github.com/peak/s5cmd/v2/version.GitCommit=$(BUILD)"
+LDFLAGS=-ldflags "-X=gitlab.com/scpcorp/xns-s5cmd/version.Version=$(VERSION) -X=gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=$(BUILD)"
 
 TEST_TYPE:=test_with_race
 ifeq ($(OS),Windows_NT)
@@ -83,6 +83,6 @@ gogenerate:
 
 .PHONY: clean
 clean:
-	@rm -f ./s5cmd
+	@rm -f ./xns ./xns-s5cmd
 
 .NOTPARALLEL:

@@ -1,43 +1,33 @@
 before:
   hooks:
-    - make build
+    - go mod tidy
 builds:
   -
-    binary: s5cmd
-    ldflags: -s -w -X github.com/peak/s5cmd/v2/version.Version={{.Tag}} -X github.com/peak/s5cmd/v2/version.GitCommit={{ .ShortCommit }}
+    binary: xns
+    ldflags: -s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version={{.Tag}} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit={{ .ShortCommit }}
     env:
       - CGO_ENABLED=0
     goos:
-      - darwin
       - linux
-      - windows
+      - darwin
     goarch:
-      - 386
       - amd64
-      - arm
       - arm64
-      - ppc64le
     ignore:
+      - goos: linux
+        goarch: arm64
       - goos: darwin
-        goarch: 386
+        goarch: amd64
 
 archives:
-  - name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}-{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}'
-    replacements:
-      darwin: macOS
-      linux: Linux
-      windows: Windows
-      386: 32bit
-      amd64: 64bit
-    format_overrides:
-      - goos: windows
-        format: zip
+  - name_template: 'xns_{{ .Version }}_{{ .Os }}-{{ .Arch }}'
+    format_overrides: []
 
 checksum:
-  name_template: '{{ .ProjectName }}_checksums.txt'
+  name_template: 'SHA256SUMS'
 
 snapshot:
-  name_template: "{{ .Tag }}"
+  name_template: "{{ .Tag }}-snapshot"
 
 changelog:
   sort: asc
@@ -48,31 +38,7 @@ changelog:
       - Merge pull request
       - Merge branch
 
-brews:
-  - tap:
-      owner: peak
-      name: homebrew-tap
-    folder: Formula
-    name: s5cmd
-    description: Parallel S3 and local filesystem execution tool
-    homepage: https://github.com/peak/s5cmd
-    license: MIT
-    test: |
-      system "#{bin}/s5cmd version"
-
-nfpms:
-  -
-    vendor: Peak
-    homepage: https://github.com/peak/s5cmd
-    license: MIT
-    maintainer: Peak <packaging@peak.com>
-    description: |-
-      Very fast S3 and local filesystem execution tool. It comes with support
-      for a multitude of operations including tab completion and wildcard
-      support for files, which can be very handy for your object storage
-      workflow while working with large number of files.
-    formats:
-      - deb
-
 release:
   draft: true
+  # Upload target: releases.scpri.me/xns-cli/{ver}/ — RF-E10-2 upload mechanism pending DevOps confirmation
+  # TODO(RF-E10-2): configure upload when mechanism is confirmed
