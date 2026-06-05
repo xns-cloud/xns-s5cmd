@@ -33,6 +33,8 @@ func NewAuthCommand() *cli.Command {
 		ArgsUsage: " ",
 		Subcommands: []*cli.Command{
 			newAuthLoginCommand(),
+			newAuthStatusCommand(),
+			newAuthWhoamiCommand(),
 		},
 	}
 }
