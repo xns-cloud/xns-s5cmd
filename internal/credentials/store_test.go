@@ -14,7 +14,7 @@ func TestRoundTrip(t *testing.T) {
 	overrideHome(t, dir)
 
 	creds := DefaultCredentials(
-		"https://s3.xns.tech",
+		"https://relayer.example.com",
 		"XNSAK1A2B3C4D5E6F7G8",
 		"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
 		"cc-test-001",
@@ -35,7 +35,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("GetActiveProfile failed: %v", err)
 	}
 
-	if p.Endpoint != "https://s3.xns.tech" {
+	if p.Endpoint != "https://relayer.example.com" {
 		t.Errorf("endpoint mismatch: got %q", p.Endpoint)
 	}
 	if p.AccessKeyID != "XNSAK1A2B3C4D5E6F7G8" {
@@ -108,7 +108,7 @@ func TestFiveKeySchema(t *testing.T) {
 	dir := t.TempDir()
 	overrideHome(t, dir)
 
-	creds := DefaultCredentials("https://s3.xns.tech", "AK", "SK", "cc", "")
+	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
 	if err := Save(creds); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestVersionIsInteger(t *testing.T) {
 	dir := t.TempDir()
 	overrideHome(t, dir)
 
-	creds := DefaultCredentials("https://s3.xns.tech", "AK", "SK", "cc", "")
+	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
 	if err := Save(creds); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestFileMode(t *testing.T) {
 	dir := t.TempDir()
 	overrideHome(t, dir)
 
-	creds := DefaultCredentials("https://s3.xns.tech", "AK", "SK", "cc", "")
+	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
 	if err := Save(creds); err != nil {
 		t.Fatal(err)
 	}

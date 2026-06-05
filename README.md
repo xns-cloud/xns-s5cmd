@@ -15,7 +15,7 @@ Obtain S3 IAM keys from the s3gateway admin API (same workflow as `aws configure
 
 ```bash
 xns auth login \
-  --endpoint https://s3.xns.tech \
+  --endpoint https://relayer.example.com \
   --access-key XNSAK1A2B3C4D5E6F7G8 \
   --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 ```
@@ -93,7 +93,7 @@ All three verbs support `--json` for machine-readable output.
   "version": 1,
   "profiles": {
     "default": {
-      "endpoint": "https://s3.xns.tech",
+      "endpoint": "https://relayer.example.com",
       "access_key_id": "XNSAK1A2B3C4D5E6F7G8",
       "secret_access_key": "wJalr...",
       "cost_center_id": "cc-...",

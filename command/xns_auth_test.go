@@ -59,7 +59,7 @@ func TestAuthLoginJSONOutput(t *testing.T) {
 	})
 
 	t.Run("failure", func(t *testing.T) {
-		result := authResult{Success: false, Error: "Cannot reach XNS endpoint at https://s3.xns.tech"}
+		result := authResult{Success: false, Error: "Cannot reach XNS endpoint at https://relayer.example.com"}
 		data, _ := json.Marshal(result)
 		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
