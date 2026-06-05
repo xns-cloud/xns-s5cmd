@@ -100,6 +100,11 @@ func runAuthLogin(c *cli.Context) error {
 			"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys")
 	}
 
+	// RISK-5: normalize before reachability check — hostname-only input must reach
+	// the gateway on its default S3 port (:9000). normalizeEndpointPort adds the
+	// scheme and port when absent so the TCP dial targets the correct address.
+	endpoint = normalizeEndpointPort(endpoint)
+
 	// AC-2: verify TCP reachability within 30s before writing credentials.
 	if err := checkEndpointReachableCtx(c.Context, endpoint, 30*time.Second); err != nil {
 		return emitAuthResult(printJSON, false,
@@ -190,6 +195,37 @@ func deriveS3Endpoint(uiEndpoint string) string {
 		host = u.Host
 	}
 	u.Host = net.JoinHostPort(host, "9000")
+	return u.String()
+}
+
+// normalizeEndpointPort ensures endpoint has a scheme and the S3 gateway port
+// (:9000). Operator may supply a bare hostname (e.g. "relayer.example.com");
+// this function produces "http://relayer.example.com:9000" so that both the TCP
+// reachability check and credential storage target the correct address (RISK-5,
+// W2-AC1). PORT DEFAULT IS :9000 — the S3 gateway port (RISK-2).
+//
+// Rules:
+//   - No scheme → add "http://" and ":9000".
+//   - Has scheme, no port → add ":9000".
+//   - Has scheme and port → leave unchanged.
+func normalizeEndpointPort(endpoint string) string {
+	if endpoint == "" {
+		return endpoint
+	}
+	// Add scheme if missing so url.Parse works correctly.
+	raw := endpoint
+	if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return endpoint
+	}
+	_, port, splitErr := net.SplitHostPort(u.Host)
+	if splitErr != nil || port == "" {
+		// No port present — add the default S3 gateway port.
+		u.Host = u.Host + ":9000"
+	}
 	return u.String()
 }
 

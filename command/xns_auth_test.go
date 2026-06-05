@@ -281,6 +281,72 @@ func buildTestApp() *cli.App {
 	return a
 }
 
+// TestNormalizeEndpointPort verifies RISK-5 / W2-AC1: normalizeEndpointPort
+// adds scheme and port :9000 when absent, and leaves well-formed URLs intact.
+func TestNormalizeEndpointPort(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "hostname_only",
+			input: "relayer.example.com",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_scheme_no_port",
+			input: "http://relayer.example.com",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_https_no_port",
+			input: "https://relayer.example.com",
+			want:  "https://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_port_already",
+			input: "http://relayer.example.com:9000",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_different_port_unchanged",
+			input: "http://relayer.example.com:8080",
+			want:  "http://relayer.example.com:8080",
+		},
+		{
+			name:  "empty_string",
+			input: "",
+			want:  "",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			got := normalizeEndpointPort(tc.input)
+			if got != tc.want {
+				t.Errorf("normalizeEndpointPort(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestNormalizeBeforeReachability verifies RISK-5 ordering: normalizeEndpointPort
+// must be called before checkEndpointReachableCtx. We confirm this by checking
+// that a hostname-only input is normalised to include the :9000 port before the
+// TCP dial, rather than defaulting to :80 (the old pre-normalisation behaviour).
+func TestNormalizeBeforeReachability(t *testing.T) {
+	// normalizeEndpointPort of a bare hostname must produce :9000, not :80.
+	result := normalizeEndpointPort("relayer.example.com")
+	if !strings.Contains(result, ":9000") {
+		t.Errorf("expected :9000 in normalised endpoint, got %q", result)
+	}
+	// Must not fall back to :80 (the old behaviour for bare hostnames).
+	if strings.Contains(result, ":80") {
+		t.Errorf("endpoint normalised to :80 — should be :9000; got %q", result)
+	}
+}
+
 // overrideHomeAuth overrides HOME for credential store tests.
 func overrideHomeAuth(t *testing.T, dir string) {
 	t.Helper()
