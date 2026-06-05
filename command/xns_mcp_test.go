@@ -53,7 +53,7 @@ func TestMCPInstallWritesConfig(t *testing.T) {
 	overrideMCPHome(t, dir)
 
 	// Write credentials so the sequencing gate passes.
-	creds := credentials.DefaultCredentials("https://s3.xns.tech", "AK", "SK", "", "")
+	creds := credentials.DefaultCredentials("https://relayer.example.com", "AK", "SK", "", "")
 	if err := credentials.Save(creds); err != nil {
 		t.Fatal(err)
 	}

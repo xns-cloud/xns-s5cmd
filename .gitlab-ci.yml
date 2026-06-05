@@ -47,11 +47,17 @@ build-darwin-arm64:
     - tags
     - branches
 
-# goreleaser release job — gated on RF-E10-2 (upload mechanism to releases.scpri.me/xns-cli/)
-# TODO(RF-E10-2): enable once upload mechanism confirmed by DevOps
-.release-placeholder:
+# release-build: tag-only job that builds both platforms, produces archives and
+# SHA256SUMS, and exits. No upload step — publish is handled by the operator
+# via `deploy.py publish-cli` (decision D3). Version is stamped from the git
+# tag via goreleaser ldflags ({{.Tag}} → version.Version); a tagged build
+# self-reports the tag via `xns version` (W1-AC3).
+release-build:
   stage: build
   script:
-    - curl -sL https://goreleaser.com/static/run | bash
+    - curl -sL https://goreleaser.com/static/run | bash -s -- release --clean
+  artifacts:
+    paths:
+      - dist/
   only:
     - tags

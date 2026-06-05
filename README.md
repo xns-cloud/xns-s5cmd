@@ -7,6 +7,24 @@ setup and Claude Desktop MCP integration.
 Built on [s5cmd](https://github.com/peak/s5cmd) v2.3.0 — inheriting its S3 command
 set and `--json` structured output.
 
+## Download
+
+Pre-built binaries are available at `releases.scpri.me/xns-cli/`:
+
+```bash
+# Download (replace VERSION with the tag, e.g. v0.2.0-beta.1)
+curl -L https://releases.scpri.me/xns-cli/VERSION/xns_VERSION_linux-amd64.tar.gz | tar xz
+# Verify checksum
+sha256sum -c SHA256SUMS
+
+# Confirm version
+xns version
+```
+
+Binaries are built by the CI `release-build` job and published by the operator
+via `deploy.py publish-cli`. macOS (darwin-arm64) builds are unsigned — see
+`KNOWN-GAP.md` for the Gatekeeper workaround.
+
 ## XNS Quick Start
 
 ### 1. Configure credentials (Branch B — operator S3 keys)
@@ -15,7 +33,7 @@ Obtain S3 IAM keys from the s3gateway admin API (same workflow as `aws configure
 
 ```bash
 xns auth login \
-  --endpoint https://s3.xns.tech \
+  --endpoint https://relayer.example.com \
   --access-key XNSAK1A2B3C4D5E6F7G8 \
   --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 ```
@@ -54,7 +72,7 @@ Writes the following block to your Claude Desktop config
   "mcpServers": {
     "relayer": {
       "command": "npx",
-      "args": ["@xns/relayer-mcp@latest"]
+      "args": ["@xns-cloud/relayer-mcp@latest"]
     }
   }
 }
@@ -81,10 +99,12 @@ and writes `~/.xns/credentials` on confirmation.
 | Verb | Flags | Description |
 |------|-------|-------------|
 | `xns auth login` | `--endpoint`, `--access-key`, `--secret-key` | Write S3 IAM keys to `~/.xns/credentials` |
+| `xns auth status` | — | Show current IAM identity and configured endpoint hostname |
+| `xns auth whoami` | — | Alias for `auth status` |
 | `xns register` | `--endpoint`, `--email`, `--password`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
-| `xns mcp install` | `--print-config` | Write `npx @xns/relayer-mcp@latest` Claude Desktop config |
+| `xns mcp install` | `--print-config` | Write `npx @xns-cloud/relayer-mcp@latest` Claude Desktop config |
 
-All three verbs support `--json` for machine-readable output.
+All verbs support `--json` for machine-readable output.
 
 ## `~/.xns/credentials` Format
 
@@ -93,7 +113,7 @@ All three verbs support `--json` for machine-readable output.
   "version": 1,
   "profiles": {
     "default": {
-      "endpoint": "https://s3.xns.tech",
+      "endpoint": "https://relayer.example.com",
       "access_key_id": "XNSAK1A2B3C4D5E6F7G8",
       "secret_access_key": "wJalr...",
       "cost_center_id": "cc-...",
@@ -106,7 +126,7 @@ All three verbs support `--json` for machine-readable output.
 
 ## Known Gaps
 
-See `KNOWN-GAP.md` — Branch B alpha, darwin Gatekeeper quarantine, CI publish pending RF-E10-2.
+See `KNOWN-GAP.md` — Branch B alpha exception, darwin Gatekeeper quarantine, Branch A deferred.
 
 ---
 

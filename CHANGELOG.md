@@ -1,5 +1,30 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `xns auth status` / `xns auth whoami`: calls STS GetCallerIdentity and displays
+  IAM identity (UserID, Account, ARN) plus configured endpoint hostname. Handles
+  unreachable gateway and stsStore-gate 404 with human-readable messages — no raw
+  HTTP status codes or stack traces in output (W2-AC3, RISK-1, R3).
+- `normalizeEndpointPort`: hostname-only input to `xns auth login` is automatically
+  expanded to `http://<hostname>:9000` before the reachability check and credential
+  write (W2-AC1, RISK-5). Port default is `:9000` (S3 gateway), not `:9100`.
+
+### Changed
+
+- npm package scope corrected: `@xns/relayer-mcp` → `@xns-cloud/relayer-mcp` in all
+  source files, docs, and tests (9 occurrences).
+- Example hostname `s3.xns.tech` replaced with `relayer.example.com` across source,
+  tests, and docs (9 occurrences). Hostname-only — no port appended (ES-A4).
+- CI `release-build` job added (tag-only): runs goreleaser to build linux-amd64 +
+  darwin-arm64 archives and SHA256SUMS; exits without uploading. Publish is done by
+  the operator via `deploy.py publish-cli` (D3). A tagged build self-reports the
+  tag via `xns version` (W1-AC3). RF-E10-2 resolved.
+
+---
+
 ## [0.1.0] — 2026-05-27 (pre-alpha)
 
 ### Added
@@ -10,7 +35,7 @@
 - `xns register --endpoint --email --password --first-name --last-name`: creates an
   XNS account via E2 API, announces the email-verification human step, polls for
   verification, then writes `~/.xns/credentials` (AC-3/AC-4/AC-5).
-- `xns mcp install`: writes the `npx @xns/relayer-mcp@latest` Claude Desktop MCP
+- `xns mcp install`: writes the `npx @xns-cloud/relayer-mcp@latest` Claude Desktop MCP
   config block to the platform-correct path (Linux/macOS/Windows). Includes Node.js
   20+ preflight and `--print-config` dry-run (AC-9/AC-10).
 - Global `--json` flag (inherited from s5cmd fork): all S3 verbs emit newline-

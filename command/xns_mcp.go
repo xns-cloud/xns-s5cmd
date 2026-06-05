@@ -36,7 +36,7 @@ func newMCPInstallCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "install",
 		HelpName:  "mcp install",
-		Usage:     "write @xns/relayer-mcp npx config to Claude Desktop",
+		Usage:     "write @xns-cloud/relayer-mcp npx config to Claude Desktop",
 		ArgsUsage: " ",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{

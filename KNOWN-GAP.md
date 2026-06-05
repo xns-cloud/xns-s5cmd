@@ -34,14 +34,12 @@ Or right-click → Open in Finder.
 
 Code signing is planned before GA release.
 
-## AC-12 / CI Release Publish (RF-E10-2)
+## AC-12 / CI Release Publish — Resolved (D3)
 
-The goreleaser CI publish step (uploading artifacts to `releases.scpri.me/xns-cli/`)
-is gated on RF-E10-2: the upload mechanism (SSH/HTTP-PUT/CI-var) must be confirmed
-by DevOps before TP-12 can pass.
-
-The `.goreleaser.yml` and `.gitlab-ci.yml` build stubs are in place; the upload
-destination is a TODO placeholder until RF-E10-2 resolves.
+Resolved by decision D3: the CI `release-build` job (tag-gated) builds both
+platforms (linux-amd64, darwin-arm64), produces archives and `SHA256SUMS` via
+goreleaser, and exits without uploading. Upload to `releases.scpri.me/xns-cli/`
+is performed by the operator via `deploy.py publish-cli`. RF-E10-2 is closed.
 
 ## Branch A / ES-3 Billing-Card Deferred
 

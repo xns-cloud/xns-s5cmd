@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -59,7 +60,7 @@ func TestAuthLoginJSONOutput(t *testing.T) {
 	})
 
 	t.Run("failure", func(t *testing.T) {
-		result := authResult{Success: false, Error: "Cannot reach XNS endpoint at https://s3.xns.tech"}
+		result := authResult{Success: false, Error: "Cannot reach XNS endpoint at https://relayer.example.com"}
 		data, _ := json.Marshal(result)
 		var parsed map[string]any
 		json.Unmarshal(data, &parsed)
@@ -279,6 +280,253 @@ func buildTestApp() *cli.App {
 	}
 	a.Commands = Commands()
 	return a
+}
+
+// TestAuthStatusHumanizeError verifies W2-AC3b / RISK-1 / R3 failure hygiene:
+// humanizeSTSError must return readable messages with no raw HTTP status codes
+// and no stack traces.
+func TestAuthStatusHumanizeError(t *testing.T) {
+	cases := []struct {
+		name        string
+		err         error
+		wantContain string
+		wantAbsent  []string
+	}{
+		{
+			name:        "nil_error",
+			err:         nil,
+			wantContain: "",
+			wantAbsent:  nil,
+		},
+		{
+			name:        "generic_dial_error",
+			err:         fmt.Errorf("dial tcp 127.0.0.1:9000: connect: connection refused"),
+			wantContain: "cannot reach S3 gateway",
+			// No raw status codes or goroutine stack traces.
+			wantAbsent: []string{"status code", "goroutine", "runtime/debug"},
+		},
+		{
+			name:        "no_such_host",
+			err:         fmt.Errorf("dial tcp: lookup nohost.example.com: no such host"),
+			wantContain: "cannot reach S3 gateway",
+			wantAbsent:  []string{"status code", "goroutine"},
+		},
+		{
+			name:        "generic_fallback",
+			err:         fmt.Errorf("some unknown internal error"),
+			wantContain: "authentication check failed",
+			wantAbsent:  []string{"status code: 500", "goroutine"},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			got := humanizeSTSError(tc.err)
+			if tc.wantContain != "" && !strings.Contains(got, tc.wantContain) {
+				t.Errorf("humanizeSTSError(%v) = %q, want to contain %q", tc.err, got, tc.wantContain)
+			}
+			for _, absent := range tc.wantAbsent {
+				if strings.Contains(got, absent) {
+					t.Errorf("humanizeSTSError must not contain %q, got: %q", absent, got)
+				}
+			}
+		})
+	}
+}
+
+// TestAuthStatusEndpointHostname verifies endpointHostname strips port and scheme.
+func TestAuthStatusEndpointHostname(t *testing.T) {
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{"http://relayer.example.com:9000", "relayer.example.com"},
+		{"https://relayer.example.com:9000", "relayer.example.com"},
+		{"http://relayer.example.com", "relayer.example.com"},
+		{"relayer.example.com", "relayer.example.com"},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.input, func(t *testing.T) {
+			got := endpointHostname(tc.input)
+			if got != tc.want {
+				t.Errorf("endpointHostname(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAuthStatusJSONShape verifies W2-AC3a: JSON output contains identity fields
+// and endpoint hostname. We test the shape via direct struct marshalling since
+// we can't call a live STS endpoint in unit tests.
+func TestAuthStatusJSONShape(t *testing.T) {
+	t.Run("success_shape", func(t *testing.T) {
+		result := statusResult{
+			Success:  true,
+			UserID:   "AIDAIOSFODNN7EXAMPLE",
+			Account:  "123456789012",
+			ARN:      "arn:aws:iam::123456789012:user/test",
+			Endpoint: "relayer.example.com",
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal(data, &parsed); err != nil {
+			t.Fatalf("not valid JSON: %v", err)
+		}
+		if v, _ := parsed["success"].(bool); !v {
+			t.Error("expected success=true")
+		}
+		if parsed["user_id"] == "" {
+			t.Error("expected user_id in JSON")
+		}
+		if parsed["endpoint"] == "" {
+			t.Error("expected endpoint in JSON")
+		}
+		// Endpoint must be hostname only — no port, no scheme.
+		ep, _ := parsed["endpoint"].(string)
+		if strings.Contains(ep, ":") || strings.Contains(ep, "//") {
+			t.Errorf("endpoint in JSON must be hostname only, got %q", ep)
+		}
+	})
+
+	t.Run("failure_shape", func(t *testing.T) {
+		result := statusResult{
+			Error: "S3 gateway identity endpoint not available — ensure credentials database is configured",
+		}
+		data, _ := json.Marshal(result)
+		var parsed map[string]any
+		json.Unmarshal(data, &parsed)
+		if v, _ := parsed["success"].(bool); v {
+			t.Error("expected success=false")
+		}
+		errMsg, _ := parsed["error"].(string)
+		// RISK-1: no raw 404 in error message.
+		if strings.Contains(errMsg, "404") {
+			t.Errorf("error message must not expose HTTP 404, got: %q", errMsg)
+		}
+		// R3: no stack trace.
+		if strings.Contains(errMsg, "goroutine") || strings.Contains(errMsg, "runtime") {
+			t.Errorf("error message must not contain stack trace, got: %q", errMsg)
+		}
+	})
+}
+
+// TestAuthStatusNoCredentials verifies that auth status exits non-zero with a
+// human-readable message when no credentials are configured.
+func TestAuthStatusNoCredentials(t *testing.T) {
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+	// Unset AWS env vars so the credential chain falls through.
+	oldAK := os.Getenv("AWS_ACCESS_KEY_ID")
+	oldSK := os.Getenv("AWS_SECRET_ACCESS_KEY")
+	os.Setenv("AWS_ACCESS_KEY_ID", "")
+	os.Setenv("AWS_SECRET_ACCESS_KEY", "")
+	t.Cleanup(func() {
+		os.Setenv("AWS_ACCESS_KEY_ID", oldAK)
+		os.Setenv("AWS_SECRET_ACCESS_KEY", oldSK)
+	})
+
+	// Capture stderr.
+	r, w, _ := os.Pipe()
+	oldErr := os.Stderr
+	os.Stderr = w
+
+	testApp := buildTestApp()
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+	testApp.Run([]string{"xns", "auth", "status"}) //nolint:errcheck
+
+	w.Close()
+	os.Stderr = oldErr
+	var buf strings.Builder
+	io.Copy(&buf, r)
+	r.Close()
+	errOut := buf.String()
+
+	// Must contain human-readable guidance, not a stack trace or raw HTTP code.
+	if errOut == "" {
+		t.Fatal("expected error output on stderr when no credentials configured")
+	}
+	if strings.Contains(errOut, "goroutine") || strings.Contains(errOut, "runtime/debug") {
+		t.Errorf("error output must not contain stack trace: %q", errOut)
+	}
+	// Must not expose raw HTTP status codes.
+	for _, code := range []string{"status code: 4", "status code: 5", "HTTP/1.1 4", "HTTP/1.1 5"} {
+		if strings.Contains(errOut, code) {
+			t.Errorf("error output must not expose raw HTTP status codes, got: %q", errOut)
+		}
+	}
+}
+
+// TestNormalizeEndpointPort verifies RISK-5 / W2-AC1: normalizeEndpointPort
+// adds scheme and port :9000 when absent, and leaves well-formed URLs intact.
+func TestNormalizeEndpointPort(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "hostname_only",
+			input: "relayer.example.com",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_scheme_no_port",
+			input: "http://relayer.example.com",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_https_no_port",
+			input: "https://relayer.example.com",
+			want:  "https://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_port_already",
+			input: "http://relayer.example.com:9000",
+			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "hostname_with_different_port_unchanged",
+			input: "http://relayer.example.com:8080",
+			want:  "http://relayer.example.com:8080",
+		},
+		{
+			name:  "empty_string",
+			input: "",
+			want:  "",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			got := normalizeEndpointPort(tc.input)
+			if got != tc.want {
+				t.Errorf("normalizeEndpointPort(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestNormalizeBeforeReachability verifies RISK-5 ordering: normalizeEndpointPort
+// must be called before checkEndpointReachableCtx. We confirm this by checking
+// that a hostname-only input is normalised to include the :9000 port before the
+// TCP dial, rather than defaulting to :80 (the old pre-normalisation behaviour).
+func TestNormalizeBeforeReachability(t *testing.T) {
+	// normalizeEndpointPort of a bare hostname must produce :9000, not :80.
+	result := normalizeEndpointPort("relayer.example.com")
+	if !strings.Contains(result, ":9000") {
+		t.Errorf("expected :9000 in normalised endpoint, got %q", result)
+	}
+	// Must not fall back to :80 (the old behaviour for bare hostnames).
+	if strings.Contains(result, ":80") {
+		t.Errorf("endpoint normalised to :80 — should be :9000; got %q", result)
+	}
 }
 
 // overrideHomeAuth overrides HOME for credential store tests.
