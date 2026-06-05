@@ -54,7 +54,7 @@ Writes the following block to your Claude Desktop config
   "mcpServers": {
     "relayer": {
       "command": "npx",
-      "args": ["@xns/relayer-mcp@latest"]
+      "args": ["@xns-cloud/relayer-mcp@latest"]
     }
   }
 }
@@ -82,7 +82,7 @@ and writes `~/.xns/credentials` on confirmation.
 |------|-------|-------------|
 | `xns auth login` | `--endpoint`, `--access-key`, `--secret-key` | Write S3 IAM keys to `~/.xns/credentials` |
 | `xns register` | `--endpoint`, `--email`, `--password`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
-| `xns mcp install` | `--print-config` | Write `npx @xns/relayer-mcp@latest` Claude Desktop config |
+| `xns mcp install` | `--print-config` | Write `npx @xns-cloud/relayer-mcp@latest` Claude Desktop config |
 
 All three verbs support `--json` for machine-readable output.
 

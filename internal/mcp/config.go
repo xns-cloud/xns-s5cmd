@@ -1,5 +1,5 @@
 // Package mcp handles writing the Claude Desktop MCP config for the
-// @xns/relayer-mcp npx package (AC-9).
+// @xns-cloud/relayer-mcp npx package (AC-9).
 package mcp
 
 import (
@@ -18,7 +18,7 @@ import (
 // Key: "relayer" (Coordinator override — matches E1's product name, NOT "xns-relayer").
 const MCPServerKey = "relayer"
 
-// MCPServerEntry is the npx config block for @xns/relayer-mcp.
+// MCPServerEntry is the npx config block for @xns-cloud/relayer-mcp.
 // No env block — the MCP self-configures at runtime (Builder Warning B2).
 type MCPServerEntry struct {
 	Command string   `json:"command"`
@@ -59,7 +59,7 @@ func ConfigPath() (string, error) {
 func EntryJSON() (string, error) {
 	entry := MCPServerEntry{
 		Command: "npx",
-		Args:    []string{"@xns/relayer-mcp@latest"},
+		Args:    []string{"@xns-cloud/relayer-mcp@latest"},
 	}
 	outer := map[string]any{
 		"mcpServers": map[string]any{
@@ -126,7 +126,7 @@ func WriteConfig(configPath string) error {
 	// Write the relayer entry (upsert — overwrite existing relayer key if present).
 	entry := MCPServerEntry{
 		Command: "npx",
-		Args:    []string{"@xns/relayer-mcp@latest"},
+		Args:    []string{"@xns-cloud/relayer-mcp@latest"},
 	}
 	entryData, err := json.Marshal(entry)
 	if err != nil {

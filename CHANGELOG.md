@@ -10,7 +10,7 @@
 - `xns register --endpoint --email --password --first-name --last-name`: creates an
   XNS account via E2 API, announces the email-verification human step, polls for
   verification, then writes `~/.xns/credentials` (AC-3/AC-4/AC-5).
-- `xns mcp install`: writes the `npx @xns/relayer-mcp@latest` Claude Desktop MCP
+- `xns mcp install`: writes the `npx @xns-cloud/relayer-mcp@latest` Claude Desktop MCP
   config block to the platform-correct path (Linux/macOS/Windows). Includes Node.js
   20+ preflight and `--print-config` dry-run (AC-9/AC-10).
 - Global `--json` flag (inherited from s5cmd fork): all S3 verbs emit newline-

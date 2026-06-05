@@ -40,7 +40,7 @@ func TestFreshCreate(t *testing.T) {
 	if entry.Command != "npx" {
 		t.Errorf("expected command=npx, got %q", entry.Command)
 	}
-	if len(entry.Args) != 1 || entry.Args[0] != "@xns/relayer-mcp@latest" {
+	if len(entry.Args) != 1 || entry.Args[0] != "@xns-cloud/relayer-mcp@latest" {
 		t.Errorf("unexpected args: %v", entry.Args)
 	}
 }
