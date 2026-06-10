@@ -52,10 +52,14 @@ build-darwin-arm64:
 # via `deploy.py publish-cli` (decision D3). Version is stamped from the git
 # tag via goreleaser ldflags ({{.Tag}} → version.Version); a tagged build
 # self-reports the tag via `xns version` (W1-AC3).
+# VERSION pin: the run script otherwise downloads latest goreleaser — an
+# unpinned major bump is what broke the first v0.2.0-beta.1 run.
+# --skip=publish + `release.disable: true` (.goreleaser.yml) keep this
+# token-free: goreleaser must never create a GitLab release here.
 release-build:
   stage: build
   script:
-    - curl -sL https://goreleaser.com/static/run | bash -s -- release --clean
+    - curl -sL https://goreleaser.com/static/run | VERSION=v2.16.0 bash -s -- release --clean --skip=publish
   artifacts:
     paths:
       - dist/

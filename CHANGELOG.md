@@ -1,6 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [v0.2.0-beta.1] - 2026-06-10
+
+### Fixed
+
+- `release-build` CI job actually works on a tag: `.goreleaser.yml` migrated to
+  goreleaser v2 config (`version: 2`, `snapshot.version_template`), release
+  publishing disabled (`release.disable: true` — publish is `deploy.py
+  publish-cli` per D3, no VCS token needed), goreleaser pinned to v2.16.0 and
+  invoked with `--skip=publish`. The first-ever tag exposed the job had never
+  run: latest goreleaser rejected the pre-v2 config, then demanded a
+  `GITLAB_TOKEN` for a release the job was never meant to create. Also dropped
+  the `go mod tidy` before-hook (repo builds `-mod=vendor`; tidy can desync the
+  vendor tree).
 
 ### Added
 
