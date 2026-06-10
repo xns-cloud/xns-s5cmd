@@ -1,6 +1,9 @@
-before:
-  hooks:
-    - go mod tidy
+version: 2
+
+# NOTE: no `before: go mod tidy` hook — this repo builds with -mod=vendor
+# (CI GOFLAGS); tidy can rewrite go.mod and make the vendor tree inconsistent,
+# failing the build it was meant to help.
+
 builds:
   -
     binary: xns
@@ -21,13 +24,12 @@ builds:
 
 archives:
   - name_template: 'xns_{{ .Version }}_{{ .Os }}-{{ .Arch }}'
-    format_overrides: []
 
 checksum:
   name_template: 'SHA256SUMS'
 
 snapshot:
-  name_template: "{{ .Tag }}-snapshot"
+  version_template: "{{ .Tag }}-snapshot"
 
 changelog:
   sort: asc
@@ -38,7 +40,9 @@ changelog:
       - Merge pull request
       - Merge branch
 
+# Publishing is owned by `deploy.py publish-cli` (decision D3, sprint
+# 2026-06-cli-s3-mcp-delivery) — goreleaser only builds archives + SHA256SUMS
+# as a tag-time verification artifact. It must never create a GitLab release
+# or need a VCS token.
 release:
-  draft: true
-  # Upload target: releases.scpri.me/xns-cli/{ver}/ — RF-E10-2 upload mechanism pending DevOps confirmation
-  # TODO(RF-E10-2): configure upload when mechanism is confirmed
+  disable: true
