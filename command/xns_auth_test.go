@@ -482,14 +482,27 @@ func TestNormalizeEndpointPort(t *testing.T) {
 			want:  "http://relayer.example.com:9000",
 		},
 		{
+			// https default is the S3 TLS listener :9443, NOT :9000 (plain
+			// HTTP) — TLS against :9000 passes the TCP reachability check at
+			// login and then fails every S3 call with a handshake error.
 			name:  "hostname_with_https_no_port",
 			input: "https://relayer.example.com",
-			want:  "https://relayer.example.com:9000",
+			want:  "https://relayer.example.com:9443",
 		},
 		{
 			name:  "hostname_with_port_already",
 			input: "http://relayer.example.com:9000",
 			want:  "http://relayer.example.com:9000",
+		},
+		{
+			name:  "https_with_port_already",
+			input: "https://relayer.example.com:9443",
+			want:  "https://relayer.example.com:9443",
+		},
+		{
+			name:  "https_with_custom_port_unchanged",
+			input: "https://relayer.example.com:443",
+			want:  "https://relayer.example.com:443",
 		},
 		{
 			name:  "hostname_with_different_port_unchanged",
@@ -527,6 +540,247 @@ func TestNormalizeBeforeReachability(t *testing.T) {
 	if strings.Contains(result, ":80") {
 		t.Errorf("endpoint normalised to :80 — should be :9000; got %q", result)
 	}
+}
+
+// TestAuthLoginProfileFlag verifies `xns auth login --profile relayer ...`
+// writes the named profile and makes it active (beta feedback #2: --profile
+// was silently ignored and "default" hardcoded).
+func TestAuthLoginProfileFlag(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	testApp := buildTestApp()
+	args := []string{"xns", "auth", "login", "--json",
+		"--profile", "relayer",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+	captureStdout(func() {
+		testApp.Run(args) //nolint:errcheck
+	})
+
+	loaded, err := credentials.Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if loaded.ActiveProfile != "relayer" {
+		t.Errorf("active_profile = %q, want relayer", loaded.ActiveProfile)
+	}
+	if loaded.Profiles["relayer"].AccessKeyID != "XNSAK1A2B3C4D5E6F7G8" {
+		t.Errorf("relayer profile not written: %+v", loaded.Profiles)
+	}
+}
+
+// TestAuthLoginGlobalProfileFlag verifies the global flag position
+// (`xns --profile relayer auth login ...`) is honored too — Ian's exact
+// invocation from the beta log.
+func TestAuthLoginGlobalProfileFlag(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	testApp := buildTestApp()
+	args := []string{"xns", "--profile", "relayer", "auth", "login", "--json",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+	captureStdout(func() {
+		testApp.Run(args) //nolint:errcheck
+	})
+
+	loaded, err := credentials.Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if loaded.ActiveProfile != "relayer" {
+		t.Errorf("active_profile = %q, want relayer", loaded.ActiveProfile)
+	}
+}
+
+// TestAuthLoginCredentialsFileFlag verifies `xns --credentials-file X auth login`
+// writes to X, not to ~/.xns/credentials (beta feedback #1: the flag was
+// ignored on write and then exploded on read).
+func TestAuthLoginCredentialsFileFlag(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+	custom := filepath.Join(dir, "custom-creds.json")
+
+	testApp := buildTestApp()
+	args := []string{"xns", "--credentials-file", custom, "auth", "login", "--json",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+	out := captureStdout(func() {
+		testApp.Run(args) //nolint:errcheck
+	})
+
+	if _, err := os.Stat(custom); err != nil {
+		t.Fatalf("credentials not written to --credentials-file path: %v\noutput: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".xns", "credentials")); err == nil {
+		t.Error("default ~/.xns/credentials written despite --credentials-file override")
+	}
+	loaded, err := credentials.LoadFrom(custom)
+	if err != nil {
+		t.Fatalf("LoadFrom(custom) failed: %v", err)
+	}
+	p, _ := loaded.GetActiveProfile()
+	if p.AccessKeyID != "XNSAK1A2B3C4D5E6F7G8" {
+		t.Errorf("custom file profile mismatch: %+v", p)
+	}
+}
+
+// TestAuthLoginRefusesINIFile verifies auth login cannot clobber an AWS INI
+// shared-credentials file passed via --credentials-file.
+func TestAuthLoginRefusesINIFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+	iniPath := filepath.Join(dir, "aws-credentials")
+	ini := "[default]\naws_access_key_id = REAL\naws_secret_access_key = REAL\n"
+	if err := os.WriteFile(iniPath, []byte(ini), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	testApp := buildTestApp()
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+	args := []string{"xns", "--credentials-file", iniPath, "auth", "login", "--json",
+		"--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--secret-key", "secretkey"}
+	out := captureStdout(func() {
+		testApp.Run(args) //nolint:errcheck
+	})
+
+	if !strings.Contains(out, `"success":false`) {
+		t.Errorf("expected failure JSON when targeting an INI file, got: %s", out)
+	}
+	data, err := os.ReadFile(iniPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != ini {
+		t.Error("AWS INI file was modified by auth login")
+	}
+}
+
+// TestResolveStoreCredentials covers the Before-hook routing of
+// --credentials-file/--profile between the XNS JSON store and the inherited
+// AWS INI loader (beta feedback #1: XNS JSON fed to the INI parser).
+func TestResolveStoreCredentials(t *testing.T) {
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	xnsPath := filepath.Join(dir, "xns.json")
+	if err := credentials.Upsert(xnsPath, "relayer", credentials.Profile{
+		Endpoint:        "http://host:9000",
+		AccessKeyID:     "AK",
+		SecretAccessKey: "SK",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	iniPath := filepath.Join(dir, "aws-ini")
+	if err := os.WriteFile(iniPath, []byte("[default]\naws_access_key_id = A\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	brokenPath := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(brokenPath, []byte("{ not valid json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("xns_json_active_profile", func(t *testing.T) {
+		p, consumed, err := resolveStoreCredentials(xnsPath, "")
+		if err != nil || !consumed {
+			t.Fatalf("expected consumed XNS profile, got consumed=%v err=%v", consumed, err)
+		}
+		if p.AccessKeyID != "AK" {
+			t.Errorf("wrong profile: %+v", p)
+		}
+	})
+
+	t.Run("xns_json_named_profile", func(t *testing.T) {
+		p, consumed, err := resolveStoreCredentials(xnsPath, "relayer")
+		if err != nil || !consumed || p.AccessKeyID != "AK" {
+			t.Fatalf("expected relayer profile, got consumed=%v err=%v p=%+v", consumed, err, p)
+		}
+	})
+
+	t.Run("xns_json_missing_profile_errors", func(t *testing.T) {
+		_, _, err := resolveStoreCredentials(xnsPath, "nope")
+		if err == nil {
+			t.Fatal("expected error for missing profile")
+		}
+	})
+
+	t.Run("json_shaped_but_invalid_errors", func(t *testing.T) {
+		// A '{'-shaped file must NEVER fall through to the INI parser —
+		// that path produces the INIParseError gibberish from the beta log.
+		_, _, err := resolveStoreCredentials(brokenPath, "")
+		if err == nil {
+			t.Fatal("expected hard error for JSON-shaped invalid file")
+		}
+	})
+
+	t.Run("ini_file_falls_through", func(t *testing.T) {
+		_, consumed, err := resolveStoreCredentials(iniPath, "")
+		if err != nil || consumed {
+			t.Fatalf("INI file must fall through untouched, got consumed=%v err=%v", consumed, err)
+		}
+	})
+
+	t.Run("missing_file_falls_through", func(t *testing.T) {
+		_, consumed, err := resolveStoreCredentials(filepath.Join(dir, "absent"), "")
+		if err != nil || consumed {
+			t.Fatalf("missing file must fall through, got consumed=%v err=%v", consumed, err)
+		}
+	})
+
+	t.Run("profile_only_from_default_store", func(t *testing.T) {
+		// --profile with no --credentials-file selects from ~/.xns/credentials.
+		if err := credentials.Save(&credentials.Credentials{
+			Version: 1,
+			Profiles: map[string]credentials.Profile{
+				"default": {Endpoint: "http://d:9000", AccessKeyID: "DK", SecretAccessKey: "DS"},
+				"relayer": {Endpoint: "http://r:9000", AccessKeyID: "RK", SecretAccessKey: "RS"},
+			},
+			ActiveProfile: "default",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		p, consumed, err := resolveStoreCredentials("", "relayer")
+		if err != nil || !consumed || p.AccessKeyID != "RK" {
+			t.Fatalf("expected relayer from default store, got consumed=%v err=%v p=%+v", consumed, err, p)
+		}
+	})
+
+	t.Run("profile_only_missing_from_store_errors", func(t *testing.T) {
+		_, _, err := resolveStoreCredentials("", "ghost")
+		if err == nil {
+			t.Fatal("expected error for profile missing from XNS store")
+		}
+	})
 }
 
 // overrideHomeAuth overrides HOME for credential store tests.

@@ -73,6 +73,14 @@ func newAuthLoginCommand() *cli.Command {
 				Aliases: []string{"secret-key-id"},
 				Usage:   "S3 IAM secret access key (manual)",
 			},
+			&cli.StringFlag{
+				Name:  "profile",
+				Usage: "write credentials under this profile name and make it active (default \"default\")",
+			},
+			&cli.StringFlag{
+				Name:  "credentials-file",
+				Usage: "write credentials to this file instead of ~/.xns/credentials",
+			},
 		},
 		Action: runAuthLogin,
 	}
@@ -83,8 +91,24 @@ func runAuthLogin(c *cli.Context) error {
 	museToken := c.String("muse-token")
 	endpoint := c.String("endpoint")
 
+	// Both flags exist at subcommand AND global level (beta feedback #1/#2:
+	// the global ones were silently ignored here) — lineage covers either position.
+	profileName := stringFromContext(c, "profile")
+	if profileName == "" {
+		profileName = "default"
+	}
+	credPath := stringFromContext(c, "credentials-file")
+	if credPath == "" {
+		var err error
+		credPath, err = credentials.DefaultFilePath()
+		if err != nil {
+			return emitAuthResult(printJSON, false, err.Error())
+		}
+	}
+
 	if museToken != "" {
-		return runMuseTokenLogin(c.Context, printJSON, endpoint, museToken, c.String("cost-center-id"))
+		return runMuseTokenLogin(c.Context, printJSON, endpoint, museToken,
+			c.String("cost-center-id"), credPath, profileName)
 	}
 
 	// Manual Branch B: --access-key + --secret-key + --endpoint all required.
@@ -113,20 +137,28 @@ func runAuthLogin(c *cli.Context) error {
 			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint in ~/.xns/credentials.", endpoint))
 	}
 
-	creds := credentials.DefaultCredentials(endpoint, accessKey, secretKey, "", "")
-	if err := credentials.Save(creds); err != nil {
+	profile := credentials.Profile{
+		Endpoint:        endpoint,
+		AccessKeyID:     accessKey,
+		SecretAccessKey: secretKey,
+	}
+	if err := credentials.Upsert(credPath, profileName, profile); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("writing credentials: %v", err))
 	}
 
-	return emitAuthResult(printJSON, true, "Credentials written to ~/.xns/credentials.")
+	// Echo the normalized endpoint so the caller sees exactly what was stored
+	// (a bare hostname may have gained a scheme and port above).
+	return emitAuthResult(printJSON, true,
+		fmt.Sprintf("Credentials written to %s (profile %q, endpoint %s).",
+			displayPath(credPath), profileName, endpoint))
 }
 
 // runMuseTokenLogin exchanges a Muse/Keycloak token for S3 IAM credentials
-// via the Relayer UI MC proxy (POST /api/v1/mc/user), then writes
-// ~/.xns/credentials. The S3 endpoint is derived from the Relayer UI URL
+// via the Relayer UI MC proxy (POST /api/v1/mc/user), then writes the
+// credentials file. The S3 endpoint is derived from the Relayer UI URL
 // (same host, port 9000).
-func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToken, costCenterID string) error {
+func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToken, costCenterID, credPath, profileName string) error {
 	if uiEndpoint == "" {
 		uiEndpoint = "http://localhost:8888"
 	}
@@ -138,13 +170,21 @@ func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToke
 
 	s3Endpoint := deriveS3Endpoint(uiEndpoint)
 
-	creds := credentials.DefaultCredentials(s3Endpoint, ak, sk, costCenterID, museToken)
-	if err := credentials.Save(creds); err != nil {
+	profile := credentials.Profile{
+		Endpoint:        s3Endpoint,
+		AccessKeyID:     ak,
+		SecretAccessKey: sk,
+		CostCenterID:    costCenterID,
+		MuseToken:       museToken,
+	}
+	if err := credentials.Upsert(credPath, profileName, profile); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("writing credentials: %v", err))
 	}
 
-	return emitAuthResult(printJSON, true, "Credentials written to ~/.xns/credentials.")
+	return emitAuthResult(printJSON, true,
+		fmt.Sprintf("Credentials written to %s (profile %q, endpoint %s).",
+			displayPath(credPath), profileName, s3Endpoint))
 }
 
 // fetchCredsFromRelayer calls POST <uiEndpoint>/api/v1/mc/user with the
@@ -200,15 +240,20 @@ func deriveS3Endpoint(uiEndpoint string) string {
 	return u.String()
 }
 
-// normalizeEndpointPort ensures endpoint has a scheme and the S3 gateway port
-// (:9000). Operator may supply a bare hostname (e.g. "relayer.example.com");
-// this function produces "http://relayer.example.com:9000" so that both the TCP
+// normalizeEndpointPort ensures endpoint has a scheme and an S3 gateway port.
+// Operator may supply a bare hostname (e.g. "relayer.example.com"); this
+// function produces "http://relayer.example.com:9000" so that both the TCP
 // reachability check and credential storage target the correct address (RISK-5,
-// W2-AC1). PORT DEFAULT IS :9000 — the S3 gateway port (RISK-2).
+// W2-AC1). The default port is SCHEME-AWARE: the gateway serves plain HTTP on
+// :9000 and TLS on the additive :9443 listener (canon interface-map,
+// s3gatewayapp/app.go S3GATEWAY_API_ADDR / S3GATEWAY_API_TLS_ADDR) — defaulting
+// https to :9000 stores a TLS URL on a plaintext port, which passes the TCP
+// reachability check at login and then fails every S3 call (beta feedback 3b).
 //
 // Rules:
 //   - No scheme → add "http://" and ":9000".
-//   - Has scheme, no port → add ":9000".
+//   - http scheme, no port → add ":9000".
+//   - https scheme, no port → add ":9443".
 //   - Has scheme and port → leave unchanged.
 func normalizeEndpointPort(endpoint string) string {
 	if endpoint == "" {
@@ -225,10 +270,24 @@ func normalizeEndpointPort(endpoint string) string {
 	}
 	_, port, splitErr := net.SplitHostPort(u.Host)
 	if splitErr != nil || port == "" {
-		// No port present — add the default S3 gateway port.
-		u.Host = u.Host + ":9000"
+		// No port present — add the scheme's default S3 gateway port.
+		defaultPort := "9000"
+		if u.Scheme == "https" {
+			defaultPort = "9443"
+		}
+		u.Host = u.Host + ":" + defaultPort
 	}
 	return u.String()
+}
+
+// displayPath collapses the home directory prefix to "~" for user-facing
+// messages, matching the documented ~/.xns/credentials wording.
+func displayPath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" || !strings.HasPrefix(path, home) {
+		return path
+	}
+	return "~" + strings.TrimPrefix(path, home)
 }
 
 // stringField returns the first non-empty string value found under any of
@@ -276,6 +335,18 @@ func checkEndpointReachableCtx(ctx context.Context, endpoint string, timeout tim
 	}
 	conn.Close()
 	return nil
+}
+
+// stringFromContext returns the first non-empty value of the named string
+// flag walking up the lineage — covers both `xns --flag v cmd` (global) and
+// `xns cmd --flag v` (subcommand) positions, same model as jsonFromContext.
+func stringFromContext(c *cli.Context, name string) string {
+	for _, ctx := range c.Lineage() {
+		if v := ctx.String(name); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // jsonFromContext returns true if --json was set at the current subcommand

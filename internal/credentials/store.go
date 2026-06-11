@@ -38,6 +38,12 @@ func credentialsFilePath() (string, error) {
 	return filepath.Join(home, ".xns", "credentials"), nil
 }
 
+// DefaultFilePath returns the default credentials path (~/.xns/credentials)
+// for callers that need to display it or pass it to LoadFrom/SaveTo/Upsert.
+func DefaultFilePath() (string, error) {
+	return credentialsFilePath()
+}
+
 // Load reads and validates ~/.xns/credentials.
 // Returns ErrNoCredentials if the file does not exist.
 func Load() (*Credentials, error) {
@@ -45,7 +51,12 @@ func Load() (*Credentials, error) {
 	if err != nil {
 		return nil, err
 	}
+	return LoadFrom(path)
+}
 
+// LoadFrom reads and validates the XNS credentials file at path.
+// Returns ErrNoCredentials if the file does not exist.
+func LoadFrom(path string) (*Credentials, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -56,7 +67,7 @@ func Load() (*Credentials, error) {
 
 	creds, err := parse(data)
 	if err != nil {
-		return nil, fmt.Errorf("parsing credentials file: %w", err)
+		return nil, fmt.Errorf("parsing credentials file %s: %w", path, err)
 	}
 	return creds, nil
 }
@@ -64,12 +75,17 @@ func Load() (*Credentials, error) {
 // Save writes creds to ~/.xns/credentials as JSON with mode 0600.
 // Creates ~/.xns/ if absent.
 func Save(creds *Credentials) error {
-	if err := validate(creds); err != nil {
-		return err
-	}
-
 	path, err := credentialsFilePath()
 	if err != nil {
+		return err
+	}
+	return SaveTo(path, creds)
+}
+
+// SaveTo writes creds to path as JSON with mode 0600, creating the parent
+// directory if absent.
+func SaveTo(path string, creds *Credentials) error {
+	if err := validate(creds); err != nil {
 		return err
 	}
 
@@ -117,6 +133,23 @@ func DefaultCredentials(endpoint, accessKeyID, secretAccessKey, costCenterID, mu
 		},
 		ActiveProfile: "default",
 	}
+}
+
+// Upsert loads the XNS credentials file at path (starting fresh if absent),
+// replaces the named profile, marks it active, and saves. Refuses to touch a
+// file that exists but is not XNS JSON — e.g. an AWS shared-credentials INI
+// passed via --credentials-file must never be clobbered by auth login.
+func Upsert(path, name string, p Profile) error {
+	creds, err := LoadFrom(path)
+	if errors.Is(err, ErrNoCredentials) {
+		creds = &Credentials{Version: 1, Profiles: map[string]Profile{}}
+	} else if err != nil {
+		return fmt.Errorf("refusing to overwrite %s — not an XNS credentials file: %w", path, err)
+	}
+
+	creds.Profiles[name] = p
+	creds.ActiveProfile = name
+	return SaveTo(path, creds)
 }
 
 // ActiveProfile returns the active profile from the credentials.

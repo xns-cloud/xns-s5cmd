@@ -228,6 +228,125 @@ func TestFileMode(t *testing.T) {
 	}
 }
 
+func TestSaveToLoadFromRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "creds.json")
+
+	creds := DefaultCredentials("http://relayer.example.com:9000", "AK", "SK", "", "")
+	if err := SaveTo(path, creds); err != nil {
+		t.Fatalf("SaveTo failed: %v", err)
+	}
+
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	p, err := loaded.GetActiveProfile()
+	if err != nil {
+		t.Fatalf("GetActiveProfile failed: %v", err)
+	}
+	if p.AccessKeyID != "AK" || p.Endpoint != "http://relayer.example.com:9000" {
+		t.Errorf("roundtrip mismatch: %+v", p)
+	}
+}
+
+func TestLoadFromMissing(t *testing.T) {
+	_, err := LoadFrom(filepath.Join(t.TempDir(), "absent"))
+	if err != ErrNoCredentials {
+		t.Fatalf("expected ErrNoCredentials, got %v", err)
+	}
+}
+
+func TestUpsertCreatesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "creds.json")
+
+	err := Upsert(path, "relayer", Profile{
+		Endpoint:        "http://host:9000",
+		AccessKeyID:     "AK",
+		SecretAccessKey: "SK",
+	})
+	if err != nil {
+		t.Fatalf("Upsert failed: %v", err)
+	}
+
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if loaded.ActiveProfile != "relayer" {
+		t.Errorf("active_profile = %q, want relayer", loaded.ActiveProfile)
+	}
+	if loaded.Profiles["relayer"].AccessKeyID != "AK" {
+		t.Errorf("profile not written: %+v", loaded.Profiles)
+	}
+}
+
+func TestUpsertPreservesOtherProfiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "creds.json")
+
+	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "AK1", SecretAccessKey: "SK1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upsert(path, "relayer", Profile{Endpoint: "http://b:9000", AccessKeyID: "AK2", SecretAccessKey: "SK2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Profiles) != 2 {
+		t.Fatalf("expected 2 profiles, got %d: %v", len(loaded.Profiles), loaded.Profiles)
+	}
+	if loaded.Profiles["default"].AccessKeyID != "AK1" {
+		t.Errorf("default profile clobbered: %+v", loaded.Profiles["default"])
+	}
+	if loaded.ActiveProfile != "relayer" {
+		t.Errorf("active_profile = %q, want relayer (login switches active)", loaded.ActiveProfile)
+	}
+}
+
+func TestUpsertReplacesProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "creds.json")
+
+	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "OLD", SecretAccessKey: "S"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "NEW", SecretAccessKey: "S"}); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Profiles["default"].AccessKeyID != "NEW" {
+		t.Errorf("profile not replaced: %+v", loaded.Profiles["default"])
+	}
+}
+
+func TestUpsertRefusesNonXNSFile(t *testing.T) {
+	// An AWS INI shared-credentials file passed via --credentials-file must
+	// never be clobbered by auth login.
+	path := filepath.Join(t.TempDir(), "credentials")
+	ini := "[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n"
+	if err := os.WriteFile(path, []byte(ini), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "X", SecretAccessKey: "Y"})
+	if err == nil {
+		t.Fatal("expected error upserting into a non-XNS file, got nil")
+	}
+
+	data, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(data) != ini {
+		t.Error("non-XNS file content was modified")
+	}
+}
+
 // overrideHome temporarily sets the user's home directory environment variable
 // to dir so that credentialsFilePath() resolves under a temp directory.
 func overrideHome(t *testing.T, dir string) {
