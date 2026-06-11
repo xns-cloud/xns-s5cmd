@@ -24,16 +24,16 @@ Options:
 	{{end}}
 Examples:
 	1. Print a remote object's metadata
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object
+		 > xns {{.HelpName}} s3://bucket/prefix/object
 
 	2. Check if a remote bucket exists
-		 > s5cmd {{.HelpName}} s3://bucket
+		 > xns {{.HelpName}} s3://bucket
 
 	3. Print a remote object's metadata with version ID
-		 > s5cmd {{.HelpName}} --version-id VERSION_ID s3://bucket/prefix/object
+		 > xns {{.HelpName}} --version-id VERSION_ID s3://bucket/prefix/object
 
 	4. Print a remote object's metadata with raw input
-		 > s5cmd {{.HelpName}} --raw 's3://bucket/prefix/file*.txt'
+		 > xns {{.HelpName}} --raw 's3://bucket/prefix/file*.txt'
 `
 
 func NewHeadCommand() *cli.Command {

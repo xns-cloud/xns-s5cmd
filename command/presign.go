@@ -23,10 +23,10 @@ Options:
 	{{end}}
 Examples:
 	1. Print a remote object url to stdout
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object
+		 > xns {{.HelpName}} s3://bucket/prefix/object
 
 	2. Print a remote object url with a specific expiration time to stdout
-		 > s5cmd {{.HelpName}} --expire 24h s3://bucket/prefix/object
+		 > xns {{.HelpName}} --expire 24h s3://bucket/prefix/object
 `
 
 func NewPresignCommand() *cli.Command {

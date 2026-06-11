@@ -28,10 +28,10 @@ Options:
 	{{end}}
 Examples:
 	1. Run the commands declared in "commands.txt" file in parallel
-		 > s5cmd {{.HelpName}} commands.txt
+		 > xns {{.HelpName}} commands.txt
 
 	2. Read commands from standard input and execute in parallel.
-		 > cat commands.txt | s5cmd {{.HelpName}}
+		 > cat commands.txt | xns {{.HelpName}}
 `
 
 func NewRunCommand() *cli.Command {

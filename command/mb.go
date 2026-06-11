@@ -26,7 +26,7 @@ Options:
 	{{end}}
 Examples:
 	1. Create a new S3 bucket
-		 > s5cmd {{.HelpName}} s3://bucketname
+		 > xns {{.HelpName}} s3://bucketname
 `
 
 func NewMakeBucketCommand() *cli.Command {

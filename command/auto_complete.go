@@ -15,7 +15,7 @@ import (
 const zsh = `autoload -Uz compinit
 compinit
 
-_s5cmd_cli_zsh_autocomplete() {
+_xns_cli_zsh_autocomplete() {
 	local -a opts
 	local cur
 	cur=${words[-1]}
@@ -28,11 +28,11 @@ _s5cmd_cli_zsh_autocomplete() {
 	fi
 }
 
-compdef _s5cmd_cli_zsh_autocomplete s5cmd
+compdef _xns_cli_zsh_autocomplete xns
 `
 
-const bash = `# prepare autocompletion suggestions for s5cmd and save them to COMPREPLY array
-_s5cmd_cli_bash_autocomplete() {
+const bash = `# prepare autocompletion suggestions for xns and save them to COMPREPLY array
+_xns_cli_bash_autocomplete() {
 	if [[ "${COMP_WORDS[0]}" != "source" ]]; then
 		COMPREPLY=()
 		local opts cur cmd` +
@@ -72,8 +72,8 @@ _s5cmd_cli_bash_autocomplete() {
 	fi
 }
 
-# call the _s5cmd_cli_bash_autocomplete to complete s5cmd command.
-complete -o nospace -F _s5cmd_cli_bash_autocomplete s5cmd
+# call the _xns_cli_bash_autocomplete to complete xns command.
+complete -o nospace -F _xns_cli_bash_autocomplete xns
 `
 
 const pwsh = `$fn = $($MyInvocation.MyCommand.Name)
@@ -182,8 +182,8 @@ func printAutocompletionInstructions(shell string) {
 		script = bash
 	case "pwsh":
 		script = pwsh
-		instructions = `# To enable autocompletion you should save the following script to a file named "s5cmd.ps1" and execute it.
-# To persist it you should add the path of "s5cmd.ps1" file to profile file (which you can locate with $profile) to automatically execute "s5cmd.ps1" on every shell start up.`
+		instructions = `# To enable autocompletion you should save the following script to a file named "xns.ps1" and execute it.
+# To persist it you should add the path of "xns.ps1" file to profile file (which you can locate with $profile) to automatically execute "xns.ps1" on every shell start up.`
 	default:
 		instructions = `# We couldn't recognize your SHELL "` + baseShell + `".
 # Shell completion is supported only for bash, pwsh and zsh.

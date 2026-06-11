@@ -28,6 +28,24 @@ type statusResult struct {
 	Error    string `json:"error,omitempty"`
 }
 
+// statusFlags are shared by auth status and its whoami alias.
+func statusFlags() []cli.Flag {
+	return []cli.Flag{
+		&cli.BoolFlag{
+			Name:  "json",
+			Usage: "emit JSON output",
+		},
+		&cli.StringFlag{
+			Name:  "profile",
+			Usage: "check this profile instead of the active one",
+		},
+		&cli.StringFlag{
+			Name:  "credentials-file",
+			Usage: "read credentials from this file instead of ~/.xns/credentials",
+		},
+	}
+}
+
 // newAuthStatusCommand returns the `xns auth status` subcommand (W2-AC3).
 func newAuthStatusCommand() *cli.Command {
 	return &cli.Command{
@@ -35,13 +53,8 @@ func newAuthStatusCommand() *cli.Command {
 		HelpName:  "auth status",
 		Usage:     "show current IAM identity and configured endpoint",
 		ArgsUsage: " ",
-		Flags: []cli.Flag{
-			&cli.BoolFlag{
-				Name:  "json",
-				Usage: "emit JSON output",
-			},
-		},
-		Action: runAuthStatus,
+		Flags:     statusFlags(),
+		Action:    runAuthStatus,
 	}
 }
 
@@ -52,13 +65,8 @@ func newAuthWhoamiCommand() *cli.Command {
 		HelpName:  "auth whoami",
 		Usage:     "alias for auth status — show current IAM identity and configured endpoint",
 		ArgsUsage: " ",
-		Flags: []cli.Flag{
-			&cli.BoolFlag{
-				Name:  "json",
-				Usage: "emit JSON output",
-			},
-		},
-		Action: runAuthStatus,
+		Flags:     statusFlags(),
+		Action:    runAuthStatus,
 	}
 }
 
@@ -84,14 +92,23 @@ func runAuthStatus(c *cli.Context) error {
 		}
 	}
 
-	// If we still have no endpoint, try loading from credentials file.
+	// Resolve the store profile once, honoring --credentials-file/--profile
+	// in either flag position. An explicit flag that fails to resolve is a
+	// HARD error — silently falling back to ambient AWS env credentials would
+	// verify and report the wrong identity as if it were the requested profile.
+	flagsExplicit := stringFromContext(c, "credentials-file") != "" ||
+		stringFromContext(c, "profile") != ""
+	storeProfile, storeErr := loadStatusProfile(c)
+	if flagsExplicit && storeErr != nil {
+		return emitStatusResult(printJSON, statusResult{Error: storeErr.Error()})
+	}
+
+	// If we still have no endpoint, fall back to the store profile's.
 	var storedEndpoint string
 	if endpoint == "" {
-		if creds, err := xnscreds.Load(); err == nil {
-			if p, err := creds.GetActiveProfile(); err == nil {
-				storedEndpoint = p.Endpoint
-				endpoint = p.Endpoint
-			}
+		if storeErr == nil {
+			storedEndpoint = storeProfile.Endpoint
+			endpoint = storeProfile.Endpoint
 		}
 	} else {
 		storedEndpoint = endpoint
@@ -107,17 +124,14 @@ func runAuthStatus(c *cli.Context) error {
 	// The S3 gateway serves STS on the same host:port under the STS path.
 	stsEndpoint := endpoint
 
-	// Build AWS session using the credentials already injected into env vars
-	// by app.go Before hook (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY).
-	// If env vars are not set, fall back to loading from credentials file.
+	// Credential precedence: explicit --credentials-file/--profile flags win
+	// over ambient AWS env vars; otherwise env vars win over the default
+	// ~/.xns/credentials file (matching the S3 commands' Before-hook order).
 	awsCreds := credentials.NewEnvCredentials()
-	if v, _ := awsCreds.Get(); v.AccessKeyID == "" {
-		// Env vars not set — load from file.
-		if xc, err := xnscreds.Load(); err == nil {
-			if p, err := xc.GetActiveProfile(); err == nil {
-				awsCreds = credentials.NewStaticCredentials(
-					p.AccessKeyID, p.SecretAccessKey, "")
-			}
+	if v, _ := awsCreds.Get(); v.AccessKeyID == "" || flagsExplicit {
+		if storeErr == nil {
+			awsCreds = credentials.NewStaticCredentials(
+				storeProfile.AccessKeyID, storeProfile.SecretAccessKey, "")
 		}
 	}
 
@@ -161,6 +175,34 @@ func runAuthStatus(c *cli.Context) error {
 	fmt.Printf("ARN:      %s\n", aws.StringValue(identity.Arn))
 	fmt.Printf("Endpoint: %s\n", endpointHost)
 	return nil
+}
+
+// loadStatusProfile loads the store profile selected by --credentials-file /
+// --profile (either flag position), defaulting to the active profile of
+// ~/.xns/credentials.
+func loadStatusProfile(c *cli.Context) (*xnscreds.Profile, error) {
+	var (
+		creds *xnscreds.Credentials
+		err   error
+	)
+	if path := stringFromContext(c, "credentials-file"); path != "" {
+		creds, err = xnscreds.LoadFrom(path)
+	} else {
+		creds, err = xnscreds.Load()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	name := stringFromContext(c, "profile")
+	if name == "" {
+		return creds.GetActiveProfile()
+	}
+	p, ok := creds.Profiles[name]
+	if !ok {
+		return nil, fmt.Errorf("profile %q not found in credentials file", name)
+	}
+	return &p, nil
 }
 
 // callGetCallerIdentity calls STS GetCallerIdentity and returns the output.

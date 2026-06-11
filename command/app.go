@@ -123,16 +123,43 @@ var app = &cli.App{
 			stat.InitStat()
 		}
 
-		// Inject ~/.xns/credentials into AWS SDK env vars if not already set.
-		// AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY take precedence if present.
-		if os.Getenv("AWS_ACCESS_KEY_ID") == "" {
-			if creds, err := credentials.Load(); err == nil {
-				profile := creds.Profiles[creds.ActiveProfile]
+		// XNS-native commands (auth, register, mcp) read and write the XNS
+		// credentials store directly and need the raw --credentials-file /
+		// --profile values — do not consume the flags or inject env for them.
+		if !isXNSNativeCommand(c.Args().First()) {
+			// Route explicit --credentials-file/--profile through the XNS JSON
+			// store when they point at it. Consumed flags are cleared so the
+			// AWS INI loader in storage (NewSharedCredentials) never sees them
+			// — feeding XNS JSON to the INI parser is beta feedback #1.
+			profile, consumed, err := resolveStoreCredentials(
+				c.String("credentials-file"), c.String("profile"))
+			if err != nil {
+				printError(commandFromContext(c), c.Command.Name, err)
+				return err
+			}
+			if consumed {
 				os.Setenv("AWS_ACCESS_KEY_ID", profile.AccessKeyID)
 				os.Setenv("AWS_SECRET_ACCESS_KEY", profile.SecretAccessKey)
 				if endpointURL == "" && profile.Endpoint != "" {
 					endpointURL = profile.Endpoint
 					c.Set("endpoint-url", profile.Endpoint) //nolint:errcheck
+				}
+				c.Set("credentials-file", "") //nolint:errcheck
+				c.Set("profile", "")          //nolint:errcheck
+			} else if c.String("credentials-file") == "" && c.String("profile") == "" {
+				// Flagless default: inject ~/.xns/credentials into AWS SDK env
+				// vars if not already set. AWS_ACCESS_KEY_ID /
+				// AWS_SECRET_ACCESS_KEY take precedence if present.
+				if os.Getenv("AWS_ACCESS_KEY_ID") == "" {
+					if creds, err := credentials.Load(); err == nil {
+						profile := creds.Profiles[creds.ActiveProfile]
+						os.Setenv("AWS_ACCESS_KEY_ID", profile.AccessKeyID)
+						os.Setenv("AWS_SECRET_ACCESS_KEY", profile.SecretAccessKey)
+						if endpointURL == "" && profile.Endpoint != "" {
+							endpointURL = profile.Endpoint
+							c.Set("endpoint-url", profile.Endpoint) //nolint:errcheck
+						}
+					}
 				}
 			}
 		}
@@ -189,6 +216,89 @@ var app = &cli.App{
 		log.Close()
 		return nil
 	},
+}
+
+// isXNSNativeCommand reports whether name is a command that operates on the
+// XNS credentials store itself (rather than running S3 operations) and must
+// therefore see the raw --credentials-file/--profile flag values.
+func isXNSNativeCommand(name string) bool {
+	switch name {
+	case "auth", "register", "mcp":
+		return true
+	}
+	return false
+}
+
+// resolveStoreCredentials routes the global --credentials-file/--profile flags
+// between the XNS JSON store and the inherited AWS INI loader.
+//
+// Returns (profile, consumed=true) when the flags resolve to an XNS store
+// profile that the caller should inject; (nil, consumed=false) when the flags
+// don't concern the XNS store (genuine AWS INI file, or no flags) and the
+// inherited s5cmd behavior should proceed untouched. A file that is
+// JSON-shaped but unreadable as XNS credentials is a hard error — it must
+// never fall through to the INI parser (beta feedback #1: INIParseError).
+func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile, bool, error) {
+	if credFile != "" {
+		if !isJSONShapedFile(credFile) {
+			// Missing or non-JSON file: inherited AWS INI path handles it.
+			return nil, false, nil
+		}
+		creds, err := credentials.LoadFrom(credFile)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s is not a valid XNS credentials file: %w", credFile, err)
+		}
+		name := profileName
+		if name == "" {
+			name = creds.ActiveProfile
+		}
+		p, ok := creds.Profiles[name]
+		if !ok {
+			return nil, false, fmt.Errorf("profile %q not found in %s", name, credFile)
+		}
+		return &p, true, nil
+	}
+
+	if profileName != "" {
+		// --profile alone selects from ~/.xns/credentials when it exists.
+		creds, err := credentials.Load()
+		if err != nil {
+			// No XNS store — fall through to the AWS INI default file.
+			return nil, false, nil
+		}
+		p, ok := creds.Profiles[profileName]
+		if !ok {
+			return nil, false, fmt.Errorf(
+				"profile %q not found in ~/.xns/credentials (pass --credentials-file for an AWS INI profile)",
+				profileName)
+		}
+		return &p, true, nil
+	}
+
+	return nil, false, nil
+}
+
+// isJSONShapedFile reports whether the file's first non-whitespace byte is
+// '{'. Reads at most 512 bytes — the flag value is user-supplied, so an
+// unbounded read of an arbitrary path is a self-DoS hazard.
+func isJSONShapedFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	buf := make([]byte, 512)
+	n, _ := f.Read(buf)
+	for _, b := range buf[:n] {
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		default:
+			return b == '{'
+		}
+	}
+	return false
 }
 
 // NewStorageOpts creates storage.Options object from the given context.

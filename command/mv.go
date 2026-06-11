@@ -17,25 +17,25 @@ Options:
 	{{end}}
 Examples:
 	1. Move an S3 object to working directory
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object.gz .
+		 > xns {{.HelpName}} s3://bucket/prefix/object.gz .
 
 	2. Move an S3 object and rename
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object.gz myobject.gz
+		 > xns {{.HelpName}} s3://bucket/prefix/object.gz myobject.gz
 
 	3. Move all S3 objects to a directory
-		 > s5cmd {{.HelpName}} "s3://bucket/*" target-directory/
+		 > xns {{.HelpName}} "s3://bucket/*" target-directory/
 
 	4. Move a file to S3 bucket
-		 > s5cmd {{.HelpName}} myfile.gz s3://bucket/
+		 > xns {{.HelpName}} myfile.gz s3://bucket/
 
 	5. Move a directory to S3 bucket recursively
-		 > s5cmd {{.HelpName}} dir/ s3://bucket/
+		 > xns {{.HelpName}} dir/ s3://bucket/
 
 	6. Move all files to S3 bucket but exclude the ones with txt and gz extension
-		 > s5cmd {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
+		 > xns {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
 
 	7. Move all files from S3 bucket to another S3 bucket but exclude the ones starts with log
-		 > s5cmd {{.HelpName}} --exclude "log*" "s3://bucket/*" s3://destbucket
+		 > xns {{.HelpName}} --exclude "log*" "s3://bucket/*" s3://destbucket
 `
 
 func NewMoveCommand() *cli.Command {

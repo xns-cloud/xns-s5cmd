@@ -22,7 +22,7 @@ Options:
 	{{end}}
 Examples:
 	1. Deletes S3 bucket with given name
-		 > s5cmd {{.HelpName}} s3://bucketname
+		 > xns {{.HelpName}} s3://bucketname
 `
 
 func NewRemoveBucketCommand() *cli.Command {
