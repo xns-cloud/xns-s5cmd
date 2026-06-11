@@ -21,6 +21,10 @@ sha256sum -c SHA256SUMS
 xns version
 ```
 
+`xns version` reports the release tag plus the build commit, e.g.
+`v0.2.0-beta.1-1d562fd` — the suffix identifies the exact commit the binary
+was built from and is expected to differ from the bare tag in announcements.
+
 Binaries are built by the CI `release-build` job and published by the operator
 via `deploy.py publish-cli`. macOS (darwin-arm64) builds are unsigned — see
 `KNOWN-GAP.md` for the Gatekeeper workaround.
@@ -33,12 +37,21 @@ Obtain S3 IAM keys from the s3gateway admin API (same workflow as `aws configure
 
 ```bash
 xns auth login \
-  --endpoint https://relayer.example.com \
+  --endpoint http://relayer.example.com:9000 \
   --access-key XNSAK1A2B3C4D5E6F7G8 \
   --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 ```
 
-Credentials are written to `~/.xns/credentials` (mode 0600, JSON).
+An explicit port always wins. If you omit it, the default is scheme-aware:
+a bare hostname or `http://` URL gets `:9000` (the gateway's plain-HTTP S3
+port); an `https://` URL gets `:9443` (the gateway's TLS S3 listener). The
+login success message echoes the exact endpoint that was stored.
+
+Credentials are written to `~/.xns/credentials` (mode 0600, JSON). Use
+`--profile <name>` to store multiple relayers side by side (the most recent
+login becomes the active profile), and `--credentials-file <path>` to use a
+different file entirely — S3 commands accept both flags and auto-detect
+whether `--credentials-file` points at XNS JSON or an AWS INI file.
 
 ### 2. Use S3 verbs
 
@@ -98,13 +111,18 @@ and writes `~/.xns/credentials` on confirmation.
 
 | Verb | Flags | Description |
 |------|-------|-------------|
-| `xns auth login` | `--endpoint`, `--access-key`, `--secret-key` | Write S3 IAM keys to `~/.xns/credentials` |
-| `xns auth status` | — | Show current IAM identity and configured endpoint hostname |
-| `xns auth whoami` | — | Alias for `auth status` |
+| `xns auth login` | `--endpoint`, `--access-key`, `--secret-key`, `--profile`, `--credentials-file` | Write S3 IAM keys to `~/.xns/credentials` (or the given file/profile) |
+| `xns auth status` | `--profile`, `--credentials-file` | Show current IAM identity and configured endpoint hostname |
+| `xns auth whoami` | `--profile`, `--credentials-file` | Alias for `auth status` |
 | `xns register` | `--endpoint`, `--email`, `--password`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
 | `xns mcp install` | `--print-config` | Write `npx @xns-cloud/relayer-mcp@latest` Claude Desktop config |
 
 All verbs support `--json` for machine-readable output.
+
+`auth status` reports the identity the gateway returns for your key. On a
+relayer the `user_id`/`account`/ARN values are derived from your **access key
+ID** — an identifier, not a secret (it travels in every signed request header,
+same as AWS). Safe to paste into tickets; the **secret key** never is.
 
 ## `~/.xns/credentials` Format
 
@@ -113,7 +131,7 @@ All verbs support `--json` for machine-readable output.
   "version": 1,
   "profiles": {
     "default": {
-      "endpoint": "https://relayer.example.com",
+      "endpoint": "http://relayer.example.com:9000",
       "access_key_id": "XNSAK1A2B3C4D5E6F7G8",
       "secret_access_key": "wJalr...",
       "cost_center_id": "cc-...",

@@ -1,5 +1,39 @@
 # Changelog
 
+## [v0.2.0-beta.2] - 2026-06-11
+
+Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11).
+
+### Fixed
+
+- `--credentials-file` pointing at the XNS JSON file no longer explodes with
+  `INIParseError`: S3 commands now auto-detect the file shape — XNS JSON is
+  loaded natively (honoring `--profile`), AWS INI files keep the inherited
+  s5cmd behavior, and a JSON-shaped file that fails to parse is a clear error
+  instead of INI-parser gibberish.
+- `auth login` honors `--profile` and `--credentials-file` (both flag
+  positions). Profiles are upserted: logging into a second relayer under a new
+  profile name preserves existing profiles and switches `active_profile`.
+  `auth login` refuses to overwrite a file that is not XNS JSON (e.g. an AWS
+  INI shared-credentials file).
+- Scheme-aware endpoint normalization: `https://<host>` without a port now
+  defaults to `:9443` (the gateway's TLS S3 listener) instead of `:9000` (plain
+  HTTP) — the old default stored a TLS URL on a plaintext port, which passed
+  the login reachability check and then failed every S3 call.
+- Help-page examples rebranded `s5cmd` → `xns` (89 occurrences across 14
+  commands), including piped examples in `pipe`/`run` and the max-open-files
+  warning in `cp`.
+- Shell completion actually fires: the zsh/bash completion scripts emitted by
+  `--install-completion` bound to the command name `s5cmd`, which doesn't exist
+  on an `xns` install; they now bind to `xns` (pwsh instructions say `xns.ps1`).
+
+### Changed
+
+- `auth login` success message echoes the credentials path, profile name, and
+  the exact (normalized) endpoint that was stored.
+- `auth status`/`auth whoami` accept `--profile`/`--credentials-file` to check
+  a non-active profile or an alternate credentials file.
+
 ## [v0.2.0-beta.1] - 2026-06-10
 
 ### Fixed
