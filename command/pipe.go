@@ -28,13 +28,13 @@ Options:
 	{{end}}
 Examples:
 	01. Stream stdin to an object
-		 > echo "content" | gzip | s5cmd {{.HelpName}} s3://bucket/prefix/object.gz
+		 > echo "content" | gzip | xns {{.HelpName}} s3://bucket/prefix/object.gz
 	02. Pass arbitrary metadata to an object
-		 > cat "flowers.png" | gzip | s5cmd {{.HelpName}} --metadata "imageSize=6032x4032" s3://bucket/prefix/flowers.gz
+		 > cat "flowers.png" | gzip | xns {{.HelpName}} --metadata "imageSize=6032x4032" s3://bucket/prefix/flowers.gz
 	03. Download an object and stream it to a bucket
-		> curl https://github.com/peak/s5cmd/ | s5cmd {{.HelpName}} s3://bucket/s5cmd.html
+		> curl https://example.com/index.html | xns {{.HelpName}} s3://bucket/index.html
 	04. Compress an object and stream it to a bucket
-		> gzip -c file | s5cmd {{.HelpName}} s3://bucket/file.gz
+		> gzip -c file | xns {{.HelpName}} s3://bucket/file.gz
 `
 
 func NewPipeCommandFlags() []cli.Flag {

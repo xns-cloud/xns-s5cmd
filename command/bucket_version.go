@@ -24,13 +24,13 @@ Options:
 	{{end}}
 Examples:
 	1. Get bucket versioning status of a bucket
-		 > s5cmd {{.HelpName}} s3://bucketname
+		 > xns {{.HelpName}} s3://bucketname
 
 	2. Enable bucket versioning for the bucket
-		 > s5cmd {{.HelpName}} --set Enabled s3://bucketname
+		 > xns {{.HelpName}} --set Enabled s3://bucketname
 
 	3. Suspend bucket versioning for the bucket
-		 > s5cmd {{.HelpName}} --set Suspended s3://bucketname
+		 > xns {{.HelpName}} --set Suspended s3://bucketname
 `
 
 func NewBucketVersionCommand() *cli.Command {

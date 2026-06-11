@@ -48,76 +48,76 @@ Options:
 	{{end}}
 Examples:
 	01. Download an S3 object to working directory
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object.gz .
+		 > xns {{.HelpName}} s3://bucket/prefix/object.gz .
 
 	02. Download an S3 object and rename
-		 > s5cmd {{.HelpName}} s3://bucket/prefix/object.gz myobject.gz
+		 > xns {{.HelpName}} s3://bucket/prefix/object.gz myobject.gz
 
 	03. Download all S3 objects to a directory
-		 > s5cmd {{.HelpName}} "s3://bucket/*" target-directory/
+		 > xns {{.HelpName}} "s3://bucket/*" target-directory/
 
 	04. Download an S3 object from a public bucket
-		 > s5cmd --no-sign-request {{.HelpName}} s3://bucket/prefix/object.gz .
+		 > xns --no-sign-request {{.HelpName}} s3://bucket/prefix/object.gz .
 
 	05. Upload a file to S3 bucket
-		 > s5cmd {{.HelpName}} myfile.gz s3://bucket/
+		 > xns {{.HelpName}} myfile.gz s3://bucket/
 
 	06. Upload matching files to S3 bucket
-		 > s5cmd {{.HelpName}} "dir/*.gz" s3://bucket/
+		 > xns {{.HelpName}} "dir/*.gz" s3://bucket/
 
 	07. Upload all files in a directory to S3 bucket recursively
-		 > s5cmd {{.HelpName}} dir/ s3://bucket/
+		 > xns {{.HelpName}} dir/ s3://bucket/
 
 	08. Copy S3 object to another bucket
-		 > s5cmd {{.HelpName}} s3://bucket/object s3://target-bucket/prefix/object
+		 > xns {{.HelpName}} s3://bucket/object s3://target-bucket/prefix/object
 
 	09. Copy matching S3 objects to another bucket
-		 > s5cmd {{.HelpName}} "s3://bucket/*.gz" s3://target-bucket/prefix/
+		 > xns {{.HelpName}} "s3://bucket/*.gz" s3://target-bucket/prefix/
 
 	10. Copy files in a directory to S3 prefix if not found on target
-		 > s5cmd {{.HelpName}} -n -s -u dir/ s3://bucket/target-prefix/
+		 > xns {{.HelpName}} -n -s -u dir/ s3://bucket/target-prefix/
 
 	11. Copy files in an S3 prefix to another S3 prefix if not found on target
-		 > s5cmd {{.HelpName}} -n -s -u "s3://bucket/source-prefix/*" s3://bucket/target-prefix/
+		 > xns {{.HelpName}} -n -s -u "s3://bucket/source-prefix/*" s3://bucket/target-prefix/
 
 	12. Perform KMS Server Side Encryption of the object(s) at the destination
-		 > s5cmd {{.HelpName}} --sse aws:kms s3://bucket/object s3://target-bucket/prefix/object
+		 > xns {{.HelpName}} --sse aws:kms s3://bucket/object s3://target-bucket/prefix/object
 
 	13. Perform KMS-SSE of the object(s) at the destination using customer managed Customer Master Key (CMK) key id
-		 > s5cmd {{.HelpName}} --sse aws:kms --sse-kms-key-id <your-kms-key-id> s3://bucket/object s3://target-bucket/prefix/object
+		 > xns {{.HelpName}} --sse aws:kms --sse-kms-key-id <your-kms-key-id> s3://bucket/object s3://target-bucket/prefix/object
 
 	14. Force transfer of GLACIER objects with a prefix whether they are restored or not
-		 > s5cmd {{.HelpName}} --force-glacier-transfer "s3://bucket/prefix/*" target-directory/
+		 > xns {{.HelpName}} --force-glacier-transfer "s3://bucket/prefix/*" target-directory/
 
 	15. Upload a file to S3 bucket with public read s3 acl
-		 > s5cmd {{.HelpName}} --acl "public-read" myfile.gz s3://bucket/
+		 > xns {{.HelpName}} --acl "public-read" myfile.gz s3://bucket/
 
 	16. Upload a file to S3 bucket with expires header
-		 > s5cmd {{.HelpName}} --expires "2024-10-01T20:30:00Z" myfile.gz s3://bucket/
+		 > xns {{.HelpName}} --expires "2024-10-01T20:30:00Z" myfile.gz s3://bucket/
 
 	17. Upload a file to S3 bucket with cache-control header
-		 > s5cmd {{.HelpName}} --cache-control "public, max-age=345600" myfile.gz s3://bucket/
+		 > xns {{.HelpName}} --cache-control "public, max-age=345600" myfile.gz s3://bucket/
 
 	18. Copy all files to S3 bucket but exclude the ones with txt and gz extension
-		 > s5cmd {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
+		 > xns {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
 
 	19. Copy all files from S3 bucket to another S3 bucket but exclude the ones starts with log
-		 > s5cmd {{.HelpName}} --exclude "log*" "s3://bucket/*" s3://destbucket
+		 > xns {{.HelpName}} --exclude "log*" "s3://bucket/*" s3://destbucket
 
 	20. Copy all files from S3 bucket to another S3 bucket but only the ones starts with log
-		 > s5cmd {{.HelpName}} --include "log*" "s3://bucket/*" s3://destbucket
+		 > xns {{.HelpName}} --include "log*" "s3://bucket/*" s3://destbucket
 
 	21. Download an S3 object from a requester pays bucket
-		 > s5cmd --request-payer=requester {{.HelpName}} s3://bucket/prefix/object.gz .
+		 > xns --request-payer=requester {{.HelpName}} s3://bucket/prefix/object.gz .
 
 	22. Upload a file to S3 with a content-type and content-encoding header
-		 > s5cmd --content-type "text/css" --content-encoding "br" myfile.css.br s3://bucket/
+		 > xns --content-type "text/css" --content-encoding "br" myfile.css.br s3://bucket/
 
 	23. Download the specific version of a remote object to working directory
-		 > s5cmd {{.HelpName}} --version-id VERSION_ID s3://bucket/prefix/object .
+		 > xns {{.HelpName}} --version-id VERSION_ID s3://bucket/prefix/object .
 
 	24. Pass arbitrary metadata to the object during upload or copy
-		 > s5cmd {{.HelpName}} --metadata "camera=Nixon D750" --metadata "imageSize=6032x4032" flowers.png s3://bucket/prefix/flowers.png
+		 > xns {{.HelpName}} --metadata "camera=Nixon D750" --metadata "imageSize=6032x4032" flowers.png s3://bucket/prefix/flowers.png
 `
 
 func NewSharedFlags() []cli.Flag {
@@ -412,7 +412,7 @@ func NewCopy(c *cli.Context, deleteSource bool) (*Copy, error) {
 }
 
 const fdlimitWarning = `
-WARNING: s5cmd is hitting the max open file limit allowed by your OS. Either
+WARNING: xns is hitting the max open file limit allowed by your OS. Either
 increase the open file limit or try to decrease the number of workers with
 '-numworkers' parameter.
 `

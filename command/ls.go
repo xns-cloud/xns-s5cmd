@@ -26,37 +26,37 @@ Options:
 	{{end}}
 Examples:
 	1. List all buckets
-		 > s5cmd {{.HelpName}}
+		 > xns {{.HelpName}}
 
 	2. List objects and prefixes in a bucket
-		 > s5cmd {{.HelpName}} s3://bucket/
+		 > xns {{.HelpName}} s3://bucket/
 
 	3. List all objects in a bucket
-		 > s5cmd {{.HelpName}} "s3://bucket/*"
+		 > xns {{.HelpName}} "s3://bucket/*"
 
 	4. List all objects that matches a wildcard
-		 > s5cmd {{.HelpName}} "s3://bucket/prefix/*/*.gz"
+		 > xns {{.HelpName}} "s3://bucket/prefix/*/*.gz"
 
 	5. List all objects in a public bucket
-		 > s5cmd --no-sign-request {{.HelpName}} "s3://bucket/*"
+		 > xns --no-sign-request {{.HelpName}} "s3://bucket/*"
 
 	6. List all objects in a bucket but exclude the ones with prefix abc
-		 > s5cmd {{.HelpName}} --exclude "abc*" "s3://bucket/*"
+		 > xns {{.HelpName}} --exclude "abc*" "s3://bucket/*"
 
 	7. List all object in a requester pays bucket
-		 > s5cmd --request-payer=requester {{.HelpName}} "s3://bucket/*"
+		 > xns --request-payer=requester {{.HelpName}} "s3://bucket/*"
 
 	8. List all versions of an object in the bucket
-		 > s5cmd {{.HelpName}} --all-versions s3://bucket/object
+		 > xns {{.HelpName}} --all-versions s3://bucket/object
 
 	9. List all versions of all objects that starts with a prefix in the bucket
-		 > s5cmd {{.HelpName}} --all-versions "s3://bucket/prefix*"
+		 > xns {{.HelpName}} --all-versions "s3://bucket/prefix*"
 
 	10. List all versions of all objects in the bucket
-		 > s5cmd {{.HelpName}} --all-versions "s3://bucket/*"
+		 > xns {{.HelpName}} --all-versions "s3://bucket/*"
 
 	11. List all files with their fullpaths
-		 > s5cmd {{.HelpName}} --show-fullpath "s3://bucket/*"
+		 > xns {{.HelpName}} --show-fullpath "s3://bucket/*"
 
 `
 
