@@ -226,7 +226,9 @@ func fetchCredsFromRelayer(ctx context.Context, uiEndpoint, museToken string) (s
 }
 
 // deriveS3Endpoint returns the S3 gateway URL from the Relayer UI URL.
-// Convention: UI runs on port 8888, S3 gateway on port 9000, same host.
+// Convention: UI runs on port 8888, S3 gateway on the same host with a
+// scheme-aware port — :9000 plain HTTP, :9443 TLS (same rule as
+// normalizeEndpointPort).
 func deriveS3Endpoint(uiEndpoint string) string {
 	u, err := url.Parse(uiEndpoint)
 	if err != nil || u.Host == "" {
@@ -236,7 +238,11 @@ func deriveS3Endpoint(uiEndpoint string) string {
 	if err != nil {
 		host = u.Host
 	}
-	u.Host = net.JoinHostPort(host, "9000")
+	port := "9000"
+	if u.Scheme == "https" {
+		port = "9443"
+	}
+	u.Host = net.JoinHostPort(host, port)
 	return u.String()
 }
 

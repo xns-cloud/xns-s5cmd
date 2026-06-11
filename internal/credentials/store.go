@@ -98,12 +98,25 @@ func SaveTo(path string, creds *Credentials) error {
 		return fmt.Errorf("marshalling credentials: %w", err)
 	}
 
-	// Write atomically: write to temp file then rename.
+	// Write atomically: write to temp file then rename. O_EXCL refuses to
+	// follow a pre-planted symlink or reuse an existing file (and so keeps
+	// 0600 authoritative); the preceding Remove only clears a stale .tmp
+	// left by a crashed prior run.
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
+	os.Remove(tmp) //nolint:errcheck
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
 		return fmt.Errorf("writing credentials file: %w", err)
 	}
 	defer os.Remove(tmp) // SF-4: clean up orphaned .tmp on Rename failure
+
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("writing credentials file: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("writing credentials file: %w", err)
+	}
 
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("installing credentials file: %w", err)

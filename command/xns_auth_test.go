@@ -783,6 +783,72 @@ func TestResolveStoreCredentials(t *testing.T) {
 	})
 }
 
+// TestDeriveS3Endpoint verifies the muse-token branch derives the S3 endpoint
+// with a scheme-aware port: https UI URLs must map to the TLS S3 listener
+// :9443, not the plaintext :9000.
+func TestDeriveS3Endpoint(t *testing.T) {
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{"http://localhost:8888", "http://localhost:9000"},
+		{"https://relayer.example.com:8888", "https://relayer.example.com:9443"},
+		{"https://relayer.example.com", "https://relayer.example.com:9443"},
+		{"http://relayer.example.com", "http://relayer.example.com:9000"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.input, func(t *testing.T) {
+			if got := deriveS3Endpoint(tc.input); got != tc.want {
+				t.Errorf("deriveS3Endpoint(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAuthStatusExplicitProfileNotFound verifies that an explicit --profile
+// that fails to resolve is a hard error — NOT a silent fallback to ambient
+// AWS env credentials, which would verify and report the wrong identity.
+func TestAuthStatusExplicitProfileNotFound(t *testing.T) {
+	dir := t.TempDir()
+	overrideHomeAuth(t, dir)
+
+	// Valid store with only "default"; ambient env creds present.
+	if err := credentials.Save(credentials.DefaultCredentials(
+		"http://127.0.0.1:19996", "STOREAK", "STORESK", "", "")); err != nil {
+		t.Fatal(err)
+	}
+	oldAK := os.Getenv("AWS_ACCESS_KEY_ID")
+	oldSK := os.Getenv("AWS_SECRET_ACCESS_KEY")
+	os.Setenv("AWS_ACCESS_KEY_ID", "ENVAK")
+	os.Setenv("AWS_SECRET_ACCESS_KEY", "ENVSK")
+	t.Cleanup(func() {
+		os.Setenv("AWS_ACCESS_KEY_ID", oldAK)
+		os.Setenv("AWS_SECRET_ACCESS_KEY", oldSK)
+	})
+
+	r, w, _ := os.Pipe()
+	oldErr := os.Stderr
+	os.Stderr = w
+
+	testApp := buildTestApp()
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+	testApp.Run([]string{"xns", "auth", "status", "--profile", "ghost"}) //nolint:errcheck
+
+	w.Close()
+	os.Stderr = oldErr
+	var buf strings.Builder
+	io.Copy(&buf, r)
+	r.Close()
+	errOut := buf.String()
+
+	if !strings.Contains(errOut, "ghost") {
+		t.Errorf("expected a hard error naming the missing profile, got: %q", errOut)
+	}
+}
+
 // overrideHomeAuth overrides HOME for credential store tests.
 func overrideHomeAuth(t *testing.T, dir string) {
 	t.Helper()

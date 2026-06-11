@@ -92,13 +92,23 @@ func runAuthStatus(c *cli.Context) error {
 		}
 	}
 
-	// If we still have no endpoint, try loading from the credentials file
-	// (honoring --credentials-file/--profile in either flag position).
+	// Resolve the store profile once, honoring --credentials-file/--profile
+	// in either flag position. An explicit flag that fails to resolve is a
+	// HARD error — silently falling back to ambient AWS env credentials would
+	// verify and report the wrong identity as if it were the requested profile.
+	flagsExplicit := stringFromContext(c, "credentials-file") != "" ||
+		stringFromContext(c, "profile") != ""
+	storeProfile, storeErr := loadStatusProfile(c)
+	if flagsExplicit && storeErr != nil {
+		return emitStatusResult(printJSON, statusResult{Error: storeErr.Error()})
+	}
+
+	// If we still have no endpoint, fall back to the store profile's.
 	var storedEndpoint string
 	if endpoint == "" {
-		if p, err := loadStatusProfile(c); err == nil {
-			storedEndpoint = p.Endpoint
-			endpoint = p.Endpoint
+		if storeErr == nil {
+			storedEndpoint = storeProfile.Endpoint
+			endpoint = storeProfile.Endpoint
 		}
 	} else {
 		storedEndpoint = endpoint
@@ -117,13 +127,11 @@ func runAuthStatus(c *cli.Context) error {
 	// Credential precedence: explicit --credentials-file/--profile flags win
 	// over ambient AWS env vars; otherwise env vars win over the default
 	// ~/.xns/credentials file (matching the S3 commands' Before-hook order).
-	flagsExplicit := stringFromContext(c, "credentials-file") != "" ||
-		stringFromContext(c, "profile") != ""
 	awsCreds := credentials.NewEnvCredentials()
 	if v, _ := awsCreds.Get(); v.AccessKeyID == "" || flagsExplicit {
-		if p, err := loadStatusProfile(c); err == nil {
+		if storeErr == nil {
 			awsCreds = credentials.NewStaticCredentials(
-				p.AccessKeyID, p.SecretAccessKey, "")
+				storeProfile.AccessKeyID, storeProfile.SecretAccessKey, "")
 		}
 	}
 

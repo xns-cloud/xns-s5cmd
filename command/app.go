@@ -246,7 +246,7 @@ func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile
 		}
 		creds, err := credentials.LoadFrom(credFile)
 		if err != nil {
-			return nil, false, fmt.Errorf("%s is not a valid XNS credentials file: %v", credFile, err)
+			return nil, false, fmt.Errorf("%s is not a valid XNS credentials file: %w", credFile, err)
 		}
 		name := profileName
 		if name == "" {
@@ -278,13 +278,19 @@ func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile
 	return nil, false, nil
 }
 
-// isJSONShapedFile reports whether the file's first non-whitespace byte is '{'.
+// isJSONShapedFile reports whether the file's first non-whitespace byte is
+// '{'. Reads at most 512 bytes — the flag value is user-supplied, so an
+// unbounded read of an arbitrary path is a self-DoS hazard.
 func isJSONShapedFile(path string) bool {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return false
 	}
-	for _, b := range data {
+	defer f.Close()
+
+	buf := make([]byte, 512)
+	n, _ := f.Read(buf)
+	for _, b := range buf[:n] {
 		switch b {
 		case ' ', '\t', '\r', '\n':
 			continue
