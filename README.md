@@ -5,7 +5,26 @@ S3-compatible object storage operations plus three XNS-specific verbs for accoun
 setup and Claude Desktop MCP integration.
 
 Built on [s5cmd](https://github.com/peak/s5cmd) v2.3.0 — inheriting its S3 command
-set and `--json` structured output.
+set and `--json` structured output. See [NOTICE](NOTICE) for upstream attribution.
+
+### Install
+
+Download a pre-built binary from `releases.scpri.me/xns-cli/` (see
+[Download](#download) below), or build from source with Go 1.19+:
+
+```bash
+go install gitlab.com/scpcorp/xns-s5cmd/v2@master
+```
+
+### Documentation
+
+- **XNS verbs** — `auth login`, `auth status`, `register`, `mcp install`:
+  documented in this README ([Quick Start](#xns-quick-start),
+  [Verb Reference](#xns-verb-reference)).
+- **Inherited S3 commands** — `cp`, `ls`, `mv`, `rm`, `sync`, `select`, and
+  more: see the [Inherited S3 Command Set](#inherited-s3-command-set-from-s5cmd-v230)
+  section below.
+- **License** — MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Download
 
