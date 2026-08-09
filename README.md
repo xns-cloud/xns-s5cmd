@@ -34,6 +34,10 @@ mv "$BIN/xns-s5cmd" "$BIN/xns"
   section below.
 - **License** — MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 - **Security** — report vulnerabilities privately: [SECURITY.md](SECURITY.md).
+- **More from XNS** — run your own storage node with
+  [relayer-quickstart](https://github.com/xns-cloud/relayer-quickstart)
+  (`docker compose up`), or drive it from an AI assistant with
+  [relayer-mcp](https://github.com/xns-cloud/relayer-mcp).
 
 ## Download
 
