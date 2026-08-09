@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.2.0-beta.3] - 2026-08-08
+
+### Added
+
+- `NOTICE` file crediting upstream s5cmd (Peak, MIT, 2020) for attribution
+  visibility.
+- README front-section extended: install instructions, documentation
+  link-out, and NOTICE cross-reference. Upstream content untouched.
+- `CONTRIBUTING.md` front insert: XNS development happens on GitLab;
+  GitHub is a read-only mirror.
+
 ## [v0.2.0-beta.2] - 2026-06-11
 
 Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11).
