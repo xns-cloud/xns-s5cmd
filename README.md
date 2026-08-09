@@ -10,10 +10,17 @@ set and `--json` structured output. See [NOTICE](NOTICE) for upstream attributio
 ### Install
 
 Download a pre-built binary from `releases.scpri.me/xns-cli/` (see
-[Download](#download) below), or build from source with Go 1.19+:
+[Download](#download) below), or build from source with Go 1.20+:
 
 ```bash
-go install gitlab.com/scpcorp/xns-s5cmd/v2@master
+go install gitlab.com/scpcorp/xns-s5cmd@master
+```
+
+That installs the binary as `xns-s5cmd`. The released binaries are named
+`xns`; rename it if you want the commands below to match verbatim:
+
+```bash
+mv "$(go env GOPATH)/bin/xns-s5cmd" "$(go env GOPATH)/bin/xns"
 ```
 
 ### Documentation
@@ -25,6 +32,7 @@ go install gitlab.com/scpcorp/xns-s5cmd/v2@master
   more: see the [Inherited S3 Command Set](#inherited-s3-command-set-from-s5cmd-v230)
   section below.
 - **License** — MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **Security** — report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 
 ## Download
 

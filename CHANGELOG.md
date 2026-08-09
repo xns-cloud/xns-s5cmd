@@ -10,6 +10,17 @@
   link-out, and NOTICE cross-reference. Upstream content untouched.
 - `CONTRIBUTING.md` front insert: XNS development happens on GitLab;
   GitHub is a read-only mirror.
+- `SECURITY.md` with a private vulnerability-reporting address, linked from
+  the README.
+
+### Fixed
+
+- README install command: `go install gitlab.com/scpcorp/xns-s5cmd@master`
+  (the module path carries no `/v2` suffix, so the previous command failed
+  every time), plus a note that it installs the binary as `xns-s5cmd`.
+- README source-build requirement corrected to Go 1.20+, matching `go.mod`.
+- `NOTICE` now attributes the work to SCP, Corp — the previous entity name
+  appeared nowhere else in the project.
 
 ## [v0.2.0-beta.2] - 2026-06-11
 

@@ -1,5 +1,5 @@
 xns — XNS Storage CLI
-Copyright 2026 XNS Cloud, Inc.
+Copyright 2026 SCP, Corp
 
 This product includes software developed by Peak
 (https://github.com/peak/s5cmd), originally released under the MIT
@@ -10,5 +10,5 @@ License. See LICENSE for the full license text.
   Source:  https://github.com/peak/s5cmd
 
 XNS-specific additions (command/xns_*.go, credential store, MCP
-integration) are original work by XNS Cloud, Inc., distributed
-under the same MIT License.
+integration) are original work by SCP, Corp, distributed under the
+same MIT License.
