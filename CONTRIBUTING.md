@@ -1,4 +1,23 @@
-# Contributing to `s5cmd`
+# Contributing to xns-s5cmd
+
+## XNS Development
+
+`xns-s5cmd` is developed on **GitLab** at
+[gitlab.com/scpcorp/xns-s5cmd](https://gitlab.com/scpcorp/xns-s5cmd).
+The GitHub repository is a read-only mirror.
+
+- **Bug reports and feature requests:** open an issue on GitLab.
+- **Merge requests:** submit to GitLab, not GitHub. GitHub pull requests
+  cannot be merged.
+- **XNS-specific code** lives in `command/xns_*.go` and the credential
+  store. See the [README](README.md) for XNS verb documentation.
+
+For changes to the inherited s5cmd S3 command set, consider whether the
+fix belongs upstream at [peak/s5cmd](https://github.com/peak/s5cmd).
+
+---
+
+# Contributing to `s5cmd` (upstream guide)
 
 A big welcome 👋 and thank you for considering contributing to `s5cmd` open source project.
 
