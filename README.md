@@ -975,3 +975,5 @@ significant runtime difference between those two approaches.
 
 MIT. See [LICENSE](https://github.com/peak/s5cmd/blob/master/LICENSE).
 
+
+SCPMain worktree workflow proof (branch `scpmain-proof`).
