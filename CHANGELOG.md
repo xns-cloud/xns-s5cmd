@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.0] - 2026-10-09
+
+### Changed
+
+- First release-channel build, published at
+  `https://releases.scpri.me/xns-cli/release/`. The code is the same as
+  v0.2.0-beta.3; the beta channel stays available for test builds.
+
 ## [v0.2.0-beta.3] - 2026-08-08
 
 ### Added
@@ -328,7 +336,7 @@ With this release, Windows is supported.
 
 #### Breaking changes
 
-- Dropped storage class short codes display from default behaviour of `ls` operation. Instead, use `-s` flag with `ls`
+- Dropped storage class short codes display from default behavior of `ls` operation. Instead, use `-s` flag with `ls`
 to see full names of the storage classes when listing objects.
 
 
@@ -387,7 +395,7 @@ This is a major release with many breaking changes.
 - s5cmd `cp` command follows symbolic links by default (only when uploading to
   s3 from local filesystem). Use `--no-follow-symlinks` flag to disable this
   feature. ([#17](https://github.com/peak/s5cmd/issues/17))
-- Dropped `-parents` flag from copy command. Copy behaviour has changed to
+- Dropped `-parents` flag from copy command. Copy behavior has changed to
   preserve the directory hierarchy as a default. Optional `-flatten` flag is
   added to flatten directory structure. ([#107](https://github.com/peak/s5cmd/issues/107))
 - Dropped `-vv` verbosity flag. `--log` flag is introduced.
