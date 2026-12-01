@@ -80,15 +80,6 @@ Examples:
 	11. Copy files in an S3 prefix to another S3 prefix if not found on target
 		 > xns {{.HelpName}} -n -s -u "s3://bucket/source-prefix/*" s3://bucket/target-prefix/
 
-	12. Perform KMS Server Side Encryption of the object(s) at the destination
-		 > xns {{.HelpName}} --sse aws:kms s3://bucket/object s3://target-bucket/prefix/object
-
-	13. Perform KMS-SSE of the object(s) at the destination using customer managed Customer Master Key (CMK) key id
-		 > xns {{.HelpName}} --sse aws:kms --sse-kms-key-id <your-kms-key-id> s3://bucket/object s3://target-bucket/prefix/object
-
-	14. Force transfer of GLACIER objects with a prefix whether they are restored or not
-		 > xns {{.HelpName}} --force-glacier-transfer "s3://bucket/prefix/*" target-directory/
-
 	15. Upload a file to S3 bucket with public read s3 acl
 		 > xns {{.HelpName}} --acl "public-read" myfile.gz s3://bucket/
 
@@ -107,9 +98,6 @@ Examples:
 	20. Copy all files from S3 bucket to another S3 bucket but only the ones starts with log
 		 > xns {{.HelpName}} --include "log*" "s3://bucket/*" s3://destbucket
 
-	21. Download an S3 object from a requester pays bucket
-		 > xns --request-payer=requester {{.HelpName}} s3://bucket/prefix/object.gz .
-
 	22. Upload a file to S3 with a content-type and content-encoding header
 		 > xns --content-type "text/css" --content-encoding "br" myfile.css.br s3://bucket/
 
@@ -125,10 +113,6 @@ func NewSharedFlags() []cli.Flag {
 		&cli.BoolFlag{
 			Name:  "no-follow-symlinks",
 			Usage: "do not follow symbolic links",
-		},
-		&cli.StringFlag{
-			Name:  "storage-class",
-			Usage: "set storage class for target ('STANDARD','REDUCED_REDUNDANCY','GLACIER','STANDARD_IA','ONEZONE_IA','INTELLIGENT_TIERING','DEEP_ARCHIVE')",
 		},
 		&cli.IntFlag{
 			Name:    "concurrency",
@@ -162,10 +146,6 @@ func NewSharedFlags() []cli.Flag {
 			Usage: "perform server side encryption of the data at its destination, e.g. aws:kms",
 		},
 		&cli.StringFlag{
-			Name:  "sse-kms-key-id",
-			Usage: "customer master key (CMK) id for SSE-KMS encryption; leave it out if server-side generated key is desired",
-		},
-		&cli.StringFlag{
 			Name:  "acl",
 			Usage: "set acl for target: defines granted accesses and their types on different accounts/groups, e.g. cp --acl 'public-read'",
 		},
@@ -176,22 +156,6 @@ func NewSharedFlags() []cli.Flag {
 		&cli.StringFlag{
 			Name:  "expires",
 			Usage: "set expires for target (uses RFC3339 format): defines expires header for object, e.g. cp  --expires '2024-10-01T20:30:00Z'",
-		},
-		&cli.BoolFlag{
-			Name:  "force-glacier-transfer",
-			Usage: "force transfer of glacier objects whether they are restored or not",
-		},
-		&cli.BoolFlag{
-			Name:  "ignore-glacier-warnings",
-			Usage: "turns off glacier warnings: ignore errors encountered during copying, downloading and moving glacier objects",
-		},
-		&cli.StringFlag{
-			Name:  "source-region",
-			Usage: "set the region of source bucket; the region of the source bucket will be automatically discovered if --source-region is not specified",
-		},
-		&cli.StringFlag{
-			Name:  "destination-region",
-			Usage: "set the region of destination bucket: the region of the destination bucket will be automatically discovered if --destination-region is not specified",
 		},
 		&cli.StringSliceFlag{
 			Name:  "exclude",
@@ -302,36 +266,28 @@ type Copy struct {
 	deleteSource bool
 
 	// flags
-	noClobber             bool
-	ifSizeDiffer          bool
-	ifSourceNewer         bool
-	flatten               bool
-	followSymlinks        bool
-	storageClass          storage.StorageClass
-	encryptionMethod      string
-	encryptionKeyID       string
-	acl                   string
-	forceGlacierTransfer  bool
-	ignoreGlacierWarnings bool
-	exclude               []string
-	include               []string
-	cacheControl          string
-	expires               string
-	contentType           string
-	contentEncoding       string
-	contentDisposition    string
-	metadata              map[string]string
-	metadataDirective     string
-	showProgress          bool
-	progressbar           progressbar.ProgressBar
+	noClobber          bool
+	ifSizeDiffer       bool
+	ifSourceNewer      bool
+	flatten            bool
+	followSymlinks     bool
+	encryptionMethod   string
+	acl                string
+	exclude            []string
+	include            []string
+	cacheControl       string
+	expires            string
+	contentType        string
+	contentEncoding    string
+	contentDisposition string
+	metadata           map[string]string
+	metadataDirective  string
+	showProgress       bool
+	progressbar        progressbar.ProgressBar
 
 	// patterns
 	excludePatterns []*regexp.Regexp
 	includePatterns []*regexp.Regexp
-
-	// region settings
-	srcRegion string
-	dstRegion string
 
 	// s3 options
 	concurrency int
@@ -378,34 +334,26 @@ func NewCopy(c *cli.Context, deleteSource bool) (*Copy, error) {
 		fullCommand:  fullCommand,
 		deleteSource: deleteSource,
 		// flags
-		noClobber:             c.Bool("no-clobber"),
-		ifSizeDiffer:          c.Bool("if-size-differ"),
-		ifSourceNewer:         c.Bool("if-source-newer"),
-		flatten:               c.Bool("flatten"),
-		followSymlinks:        !c.Bool("no-follow-symlinks"),
-		storageClass:          storage.StorageClass(c.String("storage-class")),
-		concurrency:           c.Int("concurrency"),
-		partSize:              c.Int64("part-size") * megabytes,
-		encryptionMethod:      c.String("sse"),
-		encryptionKeyID:       c.String("sse-kms-key-id"),
-		acl:                   c.String("acl"),
-		forceGlacierTransfer:  c.Bool("force-glacier-transfer"),
-		ignoreGlacierWarnings: c.Bool("ignore-glacier-warnings"),
-		exclude:               c.StringSlice("exclude"),
-		include:               c.StringSlice("include"),
-		cacheControl:          c.String("cache-control"),
-		expires:               c.String("expires"),
-		contentType:           c.String("content-type"),
-		contentEncoding:       c.String("content-encoding"),
-		contentDisposition:    c.String("content-disposition"),
-		metadata:              metadata,
-		metadataDirective:     c.String("metadata-directive"),
-		showProgress:          c.Bool("show-progress"),
-		progressbar:           commandProgressBar,
-
-		// region settings
-		srcRegion: c.String("source-region"),
-		dstRegion: c.String("destination-region"),
+		noClobber:          c.Bool("no-clobber"),
+		ifSizeDiffer:       c.Bool("if-size-differ"),
+		ifSourceNewer:      c.Bool("if-source-newer"),
+		flatten:            c.Bool("flatten"),
+		followSymlinks:     !c.Bool("no-follow-symlinks"),
+		concurrency:        c.Int("concurrency"),
+		partSize:           c.Int64("part-size") * megabytes,
+		encryptionMethod:   c.String("sse"),
+		acl:                c.String("acl"),
+		exclude:            c.StringSlice("exclude"),
+		include:            c.StringSlice("include"),
+		cacheControl:       c.String("cache-control"),
+		expires:            c.String("expires"),
+		contentType:        c.String("content-type"),
+		contentEncoding:    c.String("content-encoding"),
+		contentDisposition: c.String("content-disposition"),
+		metadata:           metadata,
+		metadataDirective:  c.String("metadata-directive"),
+		showProgress:       c.Bool("show-progress"),
+		progressbar:        commandProgressBar,
 
 		storageOpts: NewStorageOpts(c),
 	}, nil
@@ -419,11 +367,6 @@ increase the open file limit or try to decrease the number of workers with
 
 // Run starts copying given source objects to destination.
 func (c Copy) Run(ctx context.Context) error {
-	// override source region if set
-	if c.srcRegion != "" {
-		c.storageOpts.SetRegion(c.srcRegion)
-	}
-
 	client, err := storage.NewClient(ctx, c.src, c.storageOpts)
 	if err != nil {
 		printError(c.fullCommand, c.op, err)
@@ -498,15 +441,6 @@ func (c Copy) Run(ctx context.Context) error {
 		if err := object.Err; err != nil {
 			merrorObjects = multierror.Append(merrorObjects, err)
 			printError(c.fullCommand, c.op, err)
-			continue
-		}
-
-		if object.StorageClass.IsGlacier() && !c.forceGlacierTransfer {
-			if !c.ignoreGlacierWarnings {
-				err := fmt.Errorf("object '%v' is on Glacier storage", object)
-				merrorObjects = multierror.Append(merrorObjects, err)
-				printError(c.fullCommand, c.op, err)
-			}
 			continue
 		}
 
@@ -718,10 +652,6 @@ func (c Copy) doUpload(ctx context.Context, srcurl *url.URL, dsturl *url.URL, ex
 		return err
 	}
 
-	// override destination region if set
-	if c.dstRegion != "" {
-		c.storageOpts.SetRegion(c.dstRegion)
-	}
 	dstClient, err := storage.NewRemoteClient(ctx, dsturl, c.storageOpts)
 	if err != nil {
 		return err
@@ -732,11 +662,9 @@ func (c Copy) doUpload(ctx context.Context, srcurl *url.URL, dsturl *url.URL, ex
 		ACL:                c.acl,
 		CacheControl:       c.cacheControl,
 		Expires:            c.expires,
-		StorageClass:       string(c.storageClass),
 		ContentEncoding:    c.contentEncoding,
 		ContentDisposition: c.contentDisposition,
 		EncryptionMethod:   c.encryptionMethod,
-		EncryptionKeyID:    c.encryptionKeyID,
 	}
 
 	if c.contentType != "" {
@@ -771,8 +699,7 @@ func (c Copy) doUpload(ctx context.Context, srcurl *url.URL, dsturl *url.URL, ex
 			Source:      srcurl,
 			Destination: dsturl,
 			Object: &storage.Object{
-				Size:         obj.Size,
-				StorageClass: c.storageClass,
+				Size: obj.Size,
 			},
 		}
 		log.Info(msg)
@@ -782,10 +709,6 @@ func (c Copy) doUpload(ctx context.Context, srcurl *url.URL, dsturl *url.URL, ex
 }
 
 func (c Copy) doCopy(ctx context.Context, srcurl, dsturl *url.URL, extradata map[string]string) error {
-	// override destination region if set
-	if c.dstRegion != "" {
-		c.storageOpts.SetRegion(c.dstRegion)
-	}
 	dstClient, err := storage.NewClient(ctx, dsturl, c.storageOpts)
 	if err != nil {
 		return err
@@ -796,12 +719,10 @@ func (c Copy) doCopy(ctx context.Context, srcurl, dsturl *url.URL, extradata map
 		ACL:                c.acl,
 		CacheControl:       c.cacheControl,
 		Expires:            c.expires,
-		StorageClass:       string(c.storageClass),
 		ContentType:        c.contentType,
 		ContentEncoding:    c.contentEncoding,
 		ContentDisposition: c.contentDisposition,
 		EncryptionMethod:   c.encryptionMethod,
-		EncryptionKeyID:    c.encryptionKeyID,
 		Directive:          c.metadataDirective,
 	}
 
@@ -834,8 +755,7 @@ func (c Copy) doCopy(ctx context.Context, srcurl, dsturl *url.URL, extradata map
 		Source:      srcurl,
 		Destination: dsturl,
 		Object: &storage.Object{
-			URL:          dsturl,
-			StorageClass: c.storageClass,
+			URL: dsturl,
 		},
 	}
 	log.Info(msg)
@@ -1030,10 +950,6 @@ func validateCopyCommand(c *cli.Context) error {
 	}
 
 	if err := checkVersinoningURLRemote(srcurl); err != nil {
-		return err
-	}
-
-	if err := checkVersioningWithGoogleEndpoint(c); err != nil {
 		return err
 	}
 

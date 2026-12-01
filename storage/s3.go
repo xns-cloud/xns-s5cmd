@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,12 +40,6 @@ const (
 	// request.
 	deleteObjectsMax = 1000
 
-	// Amazon Accelerated Transfer endpoint
-	transferAccelEndpoint = "s3-accelerate.amazonaws.com"
-
-	// Google Cloud Storage endpoint
-	gcsEndpoint = "storage.googleapis.com"
-
 	// the key of the object metadata which is used to handle retry decision on NoSuchUpload error
 	metadataKeyRetryID = "s5cmd-upload-retry-id"
 )
@@ -67,14 +59,6 @@ type S3 struct {
 	dryRun                 bool
 	useListObjectsV1       bool
 	noSuchUploadRetryCount int
-	requestPayer           string
-}
-
-func (s *S3) RequestPayer() *string {
-	if s.requestPayer == "" {
-		return nil
-	}
-	return &s.requestPayer
 }
 
 func parseEndpoint(endpoint string) (urlpkg.URL, error) {
@@ -109,7 +93,6 @@ func newS3Storage(ctx context.Context, opts Options) (*S3, error) {
 		endpointURL:            endpointURL,
 		dryRun:                 opts.DryRun,
 		useListObjectsV1:       opts.UseListObjectsV1,
-		requestPayer:           opts.RequestPayer,
 		noSuchUploadRetryCount: opts.NoSuchUploadRetryCount,
 	}, nil
 }
@@ -117,9 +100,8 @@ func newS3Storage(ctx context.Context, opts Options) (*S3, error) {
 // Stat retrieves metadata from S3 object without returning the object itself.
 func (s *S3) Stat(ctx context.Context, url *url.URL) (*Object, error) {
 	input := &s3.HeadObjectInput{
-		Bucket:       aws.String(url.Bucket),
-		Key:          aws.String(url.Path),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(url.Bucket),
+		Key:    aws.String(url.Path),
 	}
 	if url.VersionID != "" {
 		input.SetVersionId(url.VersionID)
@@ -297,9 +279,8 @@ func (s *S3) listObjectVersions(ctx context.Context, url *url.URL) <-chan *Objec
 
 func (s *S3) listObjectsV2(ctx context.Context, url *url.URL) <-chan *Object {
 	listInput := s3.ListObjectsV2Input{
-		Bucket:       aws.String(url.Bucket),
-		Prefix:       aws.String(url.Prefix),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(url.Bucket),
+		Prefix: aws.String(url.Prefix),
 	}
 
 	if url.Delimiter != "" {
@@ -388,9 +369,8 @@ func (s *S3) listObjectsV2(ctx context.Context, url *url.URL) <-chan *Object {
 // ListObjectsV2 API. I'm looking at you GCS.
 func (s *S3) listObjects(ctx context.Context, url *url.URL) <-chan *Object {
 	listInput := s3.ListObjectsInput{
-		Bucket:       aws.String(url.Bucket),
-		Prefix:       aws.String(url.Prefix),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(url.Bucket),
+		Prefix: aws.String(url.Prefix),
 	}
 
 	if url.Delimiter != "" {
@@ -486,10 +466,9 @@ func (s *S3) Copy(ctx context.Context, from, to *url.URL, metadata Metadata) err
 	copySource := from.EscapedPath()
 
 	input := &s3.CopyObjectInput{
-		Bucket:       aws.String(to.Bucket),
-		Key:          aws.String(to.Path),
-		CopySource:   aws.String(copySource),
-		RequestPayer: s.RequestPayer(),
+		Bucket:     aws.String(to.Bucket),
+		Key:        aws.String(to.Path),
+		CopySource: aws.String(copySource),
 	}
 	if from.VersionID != "" {
 		// Unlike many other *Input and *Output types version ID is not a field,
@@ -498,11 +477,6 @@ func (s *S3) Copy(ctx context.Context, from, to *url.URL, metadata Metadata) err
 		// https://pkg.go.dev/github.com/aws/aws-sdk-go/service/s3#CopyObjectInput
 		// https://pkg.go.dev/github.com/aws/aws-sdk-go-v2/service/s3#CopyObjectInput
 		input.CopySource = aws.String(copySource + "?versionId=" + from.VersionID)
-	}
-
-	storageClass := metadata.StorageClass
-	if storageClass != "" {
-		input.StorageClass = aws.String(storageClass)
 	}
 
 	acl := metadata.ACL
@@ -527,10 +501,6 @@ func (s *S3) Copy(ctx context.Context, from, to *url.URL, metadata Metadata) err
 	sseEncryption := metadata.EncryptionMethod
 	if sseEncryption != "" {
 		input.ServerSideEncryption = aws.String(sseEncryption)
-		sseKmsKeyID := metadata.EncryptionKeyID
-		if sseKmsKeyID != "" {
-			input.SSEKMSKeyId = aws.String(sseKmsKeyID)
-		}
 	}
 
 	contentEncoding := metadata.ContentEncoding
@@ -571,9 +541,8 @@ func (s *S3) Copy(ctx context.Context, from, to *url.URL, metadata Metadata) err
 // Read fetches the remote object and returns its contents as an io.ReadCloser.
 func (s *S3) Read(ctx context.Context, src *url.URL) (io.ReadCloser, error) {
 	input := &s3.GetObjectInput{
-		Bucket:       aws.String(src.Bucket),
-		Key:          aws.String(src.Path),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(src.Bucket),
+		Key:    aws.String(src.Path),
 	}
 	if src.VersionID != "" {
 		input.SetVersionId(src.VersionID)
@@ -588,9 +557,8 @@ func (s *S3) Read(ctx context.Context, src *url.URL) (io.ReadCloser, error) {
 
 func (s *S3) Presign(ctx context.Context, from *url.URL, expire time.Duration) (string, error) {
 	input := &s3.GetObjectInput{
-		Bucket:       aws.String(from.Bucket),
-		Key:          aws.String(from.Path),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(from.Bucket),
+		Key:    aws.String(from.Path),
 	}
 
 	req, _ := s.api.GetObjectRequest(input)
@@ -613,9 +581,8 @@ func (s *S3) Get(
 	}
 
 	input := &s3.GetObjectInput{
-		Bucket:       aws.String(from.Bucket),
-		Key:          aws.String(from.Path),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(from.Bucket),
+		Key:    aws.String(from.Path),
 	}
 	if from.VersionID != "" {
 		input.VersionId = aws.String(from.VersionID)
@@ -625,168 +592,6 @@ func (s *S3) Get(
 		u.PartSize = partSize
 		u.Concurrency = concurrency
 	})
-}
-
-type SelectQuery struct {
-	InputFormat           string
-	InputContentStructure string
-	FileHeaderInfo        string
-	OutputFormat          string
-	ExpressionType        string
-	Expression            string
-	CompressionType       string
-}
-
-type eventType string
-
-const (
-	jsonType    eventType = "json"
-	csvType     eventType = "csv"
-	parquetType eventType = "parquet"
-)
-
-func parseInputSerialization(e eventType, c string, delimiter string, headerInfo string) (*s3.InputSerialization, error) {
-	var s *s3.InputSerialization
-
-	switch e {
-	case jsonType:
-		s = &s3.InputSerialization{
-			JSON: &s3.JSONInput{
-				Type: aws.String(delimiter),
-			},
-		}
-		if c != "" {
-			s.CompressionType = aws.String(c)
-		}
-	case csvType:
-		s = &s3.InputSerialization{
-			CSV: &s3.CSVInput{
-				FieldDelimiter: aws.String(delimiter),
-				FileHeaderInfo: aws.String(headerInfo),
-			},
-		}
-		if c != "" {
-			s.CompressionType = aws.String(c)
-		}
-	case parquetType:
-		s = &s3.InputSerialization{
-			Parquet: &s3.ParquetInput{},
-		}
-	default:
-		return nil, fmt.Errorf("input format is not valid")
-	}
-
-	return s, nil
-}
-
-func parseOutputSerialization(e eventType, delimiter string, reader io.Reader) (*s3.OutputSerialization, EventStreamDecoder, error) {
-	var s *s3.OutputSerialization
-	var decoder EventStreamDecoder
-
-	switch e {
-	case jsonType:
-		s = &s3.OutputSerialization{
-			JSON: &s3.JSONOutput{},
-		}
-		decoder = NewJSONDecoder(reader)
-	case csvType:
-		s = &s3.OutputSerialization{
-			CSV: &s3.CSVOutput{
-				FieldDelimiter: aws.String(delimiter),
-			},
-		}
-		decoder = NewCsvDecoder(reader)
-	default:
-		return nil, nil, fmt.Errorf("output serialization is not valid")
-	}
-	return s, decoder, nil
-}
-
-func (s *S3) Select(ctx context.Context, url *url.URL, query *SelectQuery, resultCh chan<- json.RawMessage) error {
-	if s.dryRun {
-		return nil
-	}
-
-	var (
-		inputFormat  *s3.InputSerialization
-		outputFormat *s3.OutputSerialization
-		decoder      EventStreamDecoder
-	)
-	reader, writer := io.Pipe()
-
-	inputFormat, err := parseInputSerialization(
-		eventType(query.InputFormat),
-		query.CompressionType,
-		query.InputContentStructure,
-		query.FileHeaderInfo,
-	)
-	if err != nil {
-		return err
-	}
-
-	// set the delimiter to ','. Otherwise, delimiter is set to "lines" or "document"
-	// for json queries.
-	if query.InputFormat == string(jsonType) && query.OutputFormat == string(csvType) {
-		query.InputContentStructure = ","
-	}
-
-	outputFormat, decoder, err = parseOutputSerialization(
-		eventType(query.OutputFormat),
-		query.InputContentStructure,
-		reader,
-	)
-	if err != nil {
-		return err
-	}
-
-	input := &s3.SelectObjectContentInput{
-		Bucket:              aws.String(url.Bucket),
-		Key:                 aws.String(url.Path),
-		ExpressionType:      aws.String(query.ExpressionType),
-		Expression:          aws.String(query.Expression),
-		InputSerialization:  inputFormat,
-		OutputSerialization: outputFormat,
-	}
-
-	resp, err := s.api.SelectObjectContentWithContext(ctx, input)
-	if err != nil {
-		return err
-	}
-
-	go func() {
-		defer writer.Close()
-
-		eventch := resp.EventStream.Reader.Events()
-		defer resp.EventStream.Close()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case event, ok := <-eventch:
-				if !ok {
-					return
-				}
-
-				switch e := event.(type) {
-				case *s3.RecordsEvent:
-					writer.Write(e.Payload)
-				}
-			}
-		}
-	}()
-	for {
-		val, err := decoder.Decode()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		resultCh <- val
-	}
-
-	return resp.EventStream.Reader.Err()
 }
 
 // Put is a multipart upload operation to upload resources, which implements
@@ -809,17 +614,11 @@ func (s *S3) Put(
 	}
 
 	input := &s3manager.UploadInput{
-		Bucket:       aws.String(to.Bucket),
-		Key:          aws.String(to.Path),
-		Body:         reader,
-		ContentType:  aws.String(contentType),
-		Metadata:     make(map[string]*string),
-		RequestPayer: s.RequestPayer(),
-	}
-
-	storageClass := metadata.StorageClass
-	if storageClass != "" {
-		input.StorageClass = aws.String(storageClass)
+		Bucket:      aws.String(to.Bucket),
+		Key:         aws.String(to.Path),
+		Body:        reader,
+		ContentType: aws.String(contentType),
+		Metadata:    make(map[string]*string),
 	}
 
 	acl := metadata.ACL
@@ -844,10 +643,6 @@ func (s *S3) Put(
 	sseEncryption := metadata.EncryptionMethod
 	if sseEncryption != "" {
 		input.ServerSideEncryption = aws.String(sseEncryption)
-		sseKmsKeyID := metadata.EncryptionKeyID
-		if sseKmsKeyID != "" {
-			input.SSEKMSKeyId = aws.String(sseKmsKeyID)
-		}
 	}
 
 	contentEncoding := metadata.ContentEncoding
@@ -932,10 +727,6 @@ func (s *S3) calculateChunks(ch <-chan *url.URL) <-chan chunk {
 	chunkch := make(chan chunk)
 
 	chunkSize := deleteObjectsMax
-	// delete each object individually if using gcs.
-	if IsGoogleEndpoint(s.endpointURL) {
-		chunkSize = 1
-	}
 
 	go func() {
 		defer close(chunkch)
@@ -1005,30 +796,10 @@ func (s *S3) doDelete(ctx context.Context, chunk chunk, resultch chan *Object) {
 		return
 	}
 
-	// GCS does not support multi delete.
-	if IsGoogleEndpoint(s.endpointURL) {
-		for _, k := range chunk.Keys {
-			_, err := s.api.DeleteObjectWithContext(ctx, &s3.DeleteObjectInput{
-				Bucket:       aws.String(chunk.Bucket),
-				Key:          k.Key,
-				RequestPayer: s.RequestPayer(),
-			})
-			if err != nil {
-				resultch <- &Object{Err: err}
-				return
-			}
-			key := fmt.Sprintf("s3://%v/%v", chunk.Bucket, aws.StringValue(k.Key))
-			url, _ := url.New(key)
-			resultch <- &Object{URL: url}
-		}
-		return
-	}
-
 	bucket := chunk.Bucket
 	o, err := s.api.DeleteObjectsWithContext(ctx, &s3.DeleteObjectsInput{
-		Bucket:       aws.String(bucket),
-		Delete:       &s3.Delete{Objects: chunk.Keys},
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(bucket),
+		Delete: &s3.Delete{Objects: chunk.Keys},
 	})
 	if err != nil {
 		resultch <- &Object{Err: err}
@@ -1170,9 +941,8 @@ func (s *S3) HeadBucket(ctx context.Context, url *url.URL) error {
 
 func (s *S3) HeadObject(ctx context.Context, url *url.URL) (*Object, *Metadata, error) {
 	input := &s3.HeadObjectInput{
-		Bucket:       aws.String(url.Bucket),
-		Key:          aws.String(url.Path),
-		RequestPayer: s.RequestPayer(),
+		Bucket: aws.String(url.Bucket),
+		Key:    aws.String(url.Path),
 	}
 
 	if url.VersionID != "" {
@@ -1257,14 +1027,6 @@ func (sc *SessionCache) newSession(ctx context.Context, opts Options) (*session.
 	// otherwise use the path-style approach.
 	isVirtualHostStyle := isVirtualHostStyle(endpointURL)
 
-	useAccelerate := supportsTransferAcceleration(endpointURL)
-	// AWS SDK handles transfer acceleration automatically. Setting the
-	// Endpoint to a transfer acceleration endpoint would cause bucket
-	// operations fail.
-	if useAccelerate {
-		endpointURL = sentinelURL
-	}
-
 	var httpClient *http.Client
 	if opts.NoVerifySSL {
 		httpClient = insecureHTTPClient
@@ -1272,7 +1034,6 @@ func (sc *SessionCache) newSession(ctx context.Context, opts Options) (*session.
 	awsCfg = awsCfg.
 		WithEndpoint(endpointURL.String()).
 		WithS3ForcePathStyle(!isVirtualHostStyle).
-		WithS3UseAccelerate(useAccelerate).
 		WithHTTPClient(httpClient).
 		// TODO WithLowerCaseHeaderMaps and WithDisableRestProtocolURICleaning options
 		// are going to be unnecessary and unsupported in AWS-SDK version 2.
@@ -1313,13 +1074,8 @@ func (sc *SessionCache) newSession(ctx context.Context, opts Options) (*session.
 	// get region of the bucket and create session accordingly. if the region
 	// is not provided, it means we want region-independent session
 	// for operations such as listing buckets, making a new bucket etc.
-	// only get bucket region when it is not specified.
-	if opts.region != "" {
-		sess.Config.Region = aws.String(opts.region)
-	} else {
-		if err := setSessionRegion(ctx, sess, opts.bucket); err != nil {
-			return nil, err
-		}
+	if err := setSessionRegion(ctx, sess, opts.bucket); err != nil {
+		return nil, err
 	}
 
 	sc.sessions[opts] = sess
@@ -1414,19 +1170,11 @@ var insecureHTTPClient = &http.Client{
 	},
 }
 
-func supportsTransferAcceleration(endpoint urlpkg.URL) bool {
-	return endpoint.Hostname() == transferAccelEndpoint
-}
-
-func IsGoogleEndpoint(endpoint urlpkg.URL) bool {
-	return endpoint.Hostname() == gcsEndpoint
-}
-
 // isVirtualHostStyle reports whether the given endpoint supports S3 virtual
 // host style bucket name resolving. If a custom S3 API compatible endpoint is
 // given, resolve the bucketname from the URL path.
 func isVirtualHostStyle(endpoint urlpkg.URL) bool {
-	return endpoint == sentinelURL || supportsTransferAcceleration(endpoint) || IsGoogleEndpoint(endpoint)
+	return endpoint == sentinelURL
 }
 
 func errHasCode(err error, code string) bool {
@@ -1459,61 +1207,4 @@ func IsCancelationError(err error) bool {
 func generateRetryID() *string {
 	num, _ := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
 	return aws.String(num.String())
-}
-
-// EventStreamDecoder decodes a s3.Event with
-// the given decoder.
-type EventStreamDecoder interface {
-	Decode() ([]byte, error)
-}
-
-type JSONDecoder struct {
-	decoder *json.Decoder
-}
-
-func NewJSONDecoder(reader io.Reader) EventStreamDecoder {
-	return &JSONDecoder{
-		decoder: json.NewDecoder(reader),
-	}
-}
-
-func (jd *JSONDecoder) Decode() ([]byte, error) {
-	var val json.RawMessage
-	err := jd.decoder.Decode(&val)
-	if err != nil {
-		return nil, err
-	}
-	return val, nil
-}
-
-type CsvDecoder struct {
-	decoder   *csv.Reader
-	delimiter string
-}
-
-func NewCsvDecoder(reader io.Reader) EventStreamDecoder {
-	csvDecoder := &CsvDecoder{
-		decoder:   csv.NewReader(reader),
-		delimiter: ",",
-	}
-	// returned values from AWS has double quotes in it
-	// so we enable lazy quotes
-	csvDecoder.decoder.LazyQuotes = true
-	return csvDecoder
-}
-
-func (cd *CsvDecoder) Decode() ([]byte, error) {
-	res, err := cd.decoder.Read()
-	if err != nil {
-		return nil, err
-	}
-
-	result := []byte{}
-	for i, str := range res {
-		if i != len(res)-1 {
-			str = fmt.Sprintf("%s%s", str, cd.delimiter)
-		}
-		result = append(result, []byte(str)...)
-	}
-	return result, nil
 }

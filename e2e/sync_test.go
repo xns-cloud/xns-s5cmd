@@ -1410,6 +1410,8 @@ func TestSyncS3BucketToS3BucketIsStorageClassChangingWithDifferentSizeAndContent
 	assertLines(t, result.Stdout(), map[int]compareFunc{
 		0: equals(`cp %v/testfile1.txt %vtestfile1.txt`, bucketPath, dst),
 		1: equals(`cp %v/testfile2.txt %vtestfile2.txt`, bucketPath, dst),
+		2: equals(`cp %v/testfile3.txt %vtestfile3.txt`, bucketPath, dst),
+		3: equals(`cp %v/testfile4.txt %vtestfile4.txt`, bucketPath, dst),
 	}, sortInput(true))
 
 	// assert s3 objects in source
@@ -1417,11 +1419,10 @@ func TestSyncS3BucketToS3BucketIsStorageClassChangingWithDifferentSizeAndContent
 		assert.Assert(t, ensureS3Object(s3client, srcbucket, sc.filename, sc.srcContent, ensureStorageClass(sc.srcStorageClass)))
 	}
 
-	// assert s3 objects in destination (file1 and file2 should be updated and file3 and file4 should be same as before)
-	assert.Assert(t, ensureS3Object(s3client, dstbucket, "testfile1.txt", "this is an updated test file"), ensureStorageClass("STANDARD"))
-	assert.Assert(t, ensureS3Object(s3client, dstbucket, "testfile2.txt", "this is an updated test file", ensureStorageClass("STANDARD")))
-	assert.Assert(t, ensureS3Object(s3client, dstbucket, "testfile3.txt", "this is a test file", ensureStorageClass("STANDARD")))
-	assert.Assert(t, ensureS3Object(s3client, dstbucket, "testfile4.txt", "this is a test file", ensureStorageClass("GLACIER")))
+	// assert s3 objects in destination (every file is updated)
+	for _, sc := range storageClassesAndFile {
+		assert.Assert(t, ensureS3Object(s3client, dstbucket, sc.filename, "this is an updated test file"))
+	}
 }
 
 // sync dir s3://destbucket/ (same objects, different size, different content, different or same storage class)
@@ -1519,14 +1520,15 @@ func TestSyncS3BucketToLocalFolderIsStorageClassChangingWithDifferentSizeAndCont
 
 	result.Assert(t, icmd.Success)
 
-	// testfile1.txt should be updated and testfile2.txt shouldn't be updated because it is in glacier.
+	// both files are updated, whatever their storage class.
 	assertLines(t, result.Stdout(), map[int]compareFunc{
 		0: equals(`cp %v/testfile1.txt %vtestfile1.txt`, bucketPath, dst),
+		1: equals(`cp %v/testfile2.txt %vtestfile2.txt`, bucketPath, dst),
 	}, sortInput(true))
 
 	expectedFolderLayout := []fs.PathOp{
 		fs.WithFile("testfile1.txt", "this is an updated test file"),
-		fs.WithFile("testfile2.txt", "this is a test file"),
+		fs.WithFile("testfile2.txt", "this is an updated test file"),
 	}
 
 	// expected folder structure without the timestamp.
@@ -2442,9 +2444,6 @@ func TestSyncLocalDirectoryToS3WithExcludeFilter(t *testing.T) {
 // sync --delete somedir s3://bucket/ (removes 10k objects)
 func TestIssue435(t *testing.T) {
 	t.Parallel()
-
-	// Skip this as it takes too long to complete with GCS.
-	skipTestIfGCS(t, "takes too long to complete")
 
 	bucket := s3BucketFromTestName(t)
 

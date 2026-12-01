@@ -58,11 +58,8 @@ Examples:
 	07. Sync matching S3 objects to another bucket
 		 > xns {{.HelpName}} "s3://bucket/*.gz" s3://target-bucket/prefix/
 
-	08. Perform KMS Server Side Encryption of the object(s) at the destination
-		 > xns {{.HelpName}} --sse aws:kms s3://bucket/object s3://target-bucket/prefix/object
-
-	09. Perform KMS-SSE of the object(s) at the destination using customer managed Customer Master Key (CMK) key id
-		 > xns {{.HelpName}} --sse aws:kms --sse-kms-key-id <your-kms-key-id> s3://bucket/object s3://target-bucket/prefix/object
+	08. Sync local folder to S3 bucket with server-side encryption of the uploaded objects
+		 > xns {{.HelpName}} --sse AES256 folder/ s3://bucket/
 
 	10. Sync all files to S3 bucket but exclude the ones with txt and gz extension
 		 > xns {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
@@ -136,11 +133,7 @@ type Sync struct {
 	storageOpts storage.Options
 
 	followSymlinks bool
-	storageClass   storage.StorageClass
 	raw            bool
-
-	srcRegion string
-	dstRegion string
 }
 
 // NewSync creates Sync from cli.Context
@@ -158,12 +151,8 @@ func NewSync(c *cli.Context) Sync {
 
 		// flags
 		followSymlinks: !c.Bool("no-follow-symlinks"),
-		storageClass:   storage.StorageClass(c.String("storage-class")),
 		raw:            c.Bool("raw"),
-		// region settings
-		srcRegion:   c.String("source-region"),
-		dstRegion:   c.String("destination-region"),
-		storageOpts: NewStorageOpts(c),
+		storageOpts:    NewStorageOpts(c),
 	}
 }
 
@@ -557,14 +546,6 @@ func (s Sync) shouldSkipSrcObject(object *storage.Object, verbose bool) bool {
 
 	if err := object.Err; err != nil {
 		if verbose {
-			printError(s.fullCommand, s.op, err)
-		}
-		return true
-	}
-
-	if object.StorageClass.IsGlacier() {
-		if verbose {
-			err := fmt.Errorf("object '%v' is on Glacier storage", object)
 			printError(s.fullCommand, s.op, err)
 		}
 		return true

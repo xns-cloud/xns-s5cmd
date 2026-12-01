@@ -12,7 +12,6 @@ import (
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
-	urlpkg "net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -316,18 +315,6 @@ func isEndpointFromEnv() bool {
 		os.Getenv(s5cmdTestIKnowWhatImDoingEnv) == "1"
 }
 
-// skip the test if testing with google endpoint.
-func skipTestIfGCS(t *testing.T, format string) {
-	endpoint, err := urlpkg.Parse(os.Getenv(s5cmdTestEndpointEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if storage.IsGoogleEndpoint(*endpoint) {
-		t.Skip(format)
-	}
-}
-
 func s5cmd(workdir, endpoint string) func(args ...string) icmd.Cmd {
 	return func(args ...string) icmd.Cmd {
 		endpoint := []string{"--endpoint-url", endpoint}
@@ -450,28 +437,7 @@ func createBucket(t *testing.T, client *s3.S3, bucket string) {
 		// cleanup if bucket exists.
 		_, err := client.HeadBucket(&s3.HeadBucketInput{Bucket: aws.String(bucket)})
 		if err == nil {
-
-			listInput := s3.ListObjectsInput{
-				Bucket: aws.String(bucket),
-			}
-
 			//remove objects first.
-			// delete each object individually if using GCS.
-			if isGoogleEndpointFromEnv(t) {
-				err = client.ListObjectsPages(&listInput, func(p *s3.ListObjectsOutput, lastPage bool) bool {
-					for _, c := range p.Contents {
-						client.DeleteObject(&s3.DeleteObjectInput{
-							Bucket: aws.String(bucket),
-							Key:    c.Key,
-						})
-					}
-					return !lastPage
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-
 			chunkSize := deleteObjectsMax
 
 			var keys []*s3.ObjectIdentifier
@@ -549,14 +515,6 @@ func createBucket(t *testing.T, client *s3.S3, bucket string) {
 
 }
 
-func isGoogleEndpointFromEnv(t *testing.T) bool {
-	endpoint, err := urlpkg.Parse(os.Getenv(s5cmdTestEndpointEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return storage.IsGoogleEndpoint(*endpoint)
-}
-
 func setBucketVersioning(t *testing.T, s3client *s3.S3, bucket string, versioning string) {
 	t.Helper()
 	_, err := s3client.PutBucketVersioning(&s3.PutBucketVersioningInput{
@@ -580,7 +538,6 @@ type ensureOpts struct {
 	contentDisposition *string
 	contentEncoding    *string
 	encryptionMethod   *string
-	encryptionKeyID    *string
 	metadata           map[string]*string
 }
 
@@ -627,11 +584,6 @@ func ensureEncryptionMethod(encryptionMethod string) ensureOption {
 	}
 }
 
-func ensureEncryptionKeyID(encryptionKeyID string) ensureOption {
-	return func(opts *ensureOpts) {
-		opts.encryptionKeyID = &encryptionKeyID
-	}
-}
 func ensureArbitraryMetadata(metadata map[string]*string) ensureOption {
 	return func(opts *ensureOpts) {
 		opts.metadata = metadata
@@ -721,12 +673,6 @@ func ensureS3Object(
 	if opts.encryptionMethod != nil {
 		if diff := cmp.Diff(opts.encryptionMethod, output.ServerSideEncryption); diff != "" {
 			return fmt.Errorf("encryption-method of %v/%v: (-want +got):\n%v", bucket, key, diff)
-		}
-	}
-
-	if opts.encryptionKeyID != nil {
-		if diff := cmp.Diff(opts.encryptionKeyID, output.SSEKMSKeyId); diff != "" {
-			return fmt.Errorf("encryption-key-id of %v/%v: (-want +got):\n%v", bucket, key, diff)
 		}
 	}
 

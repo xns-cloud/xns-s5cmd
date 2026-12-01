@@ -65,12 +65,10 @@ func NewRemoteClient(ctx context.Context, url *url.URL, opts Options) (*S3, erro
 		DryRun:                 opts.DryRun,
 		NoSignRequest:          opts.NoSignRequest,
 		UseListObjectsV1:       opts.UseListObjectsV1,
-		RequestPayer:           opts.RequestPayer,
 		Profile:                opts.Profile,
 		CredentialFile:         opts.CredentialFile,
 		LogLevel:               opts.LogLevel,
 		bucket:                 url.Bucket,
-		region:                 opts.region,
 	}
 	return newS3Storage(ctx, newOpts)
 }
@@ -92,15 +90,9 @@ type Options struct {
 	NoSignRequest          bool
 	UseListObjectsV1       bool
 	LogLevel               log.LogLevel
-	RequestPayer           string
 	Profile                string
 	CredentialFile         string
 	bucket                 string
-	region                 string
-}
-
-func (o *Options) SetRegion(region string) {
-	o.region = region
 }
 
 // Object is a generic type which contains metadata for storage items.
@@ -212,20 +204,14 @@ func (b Bucket) JSON() string {
 // StorageClass represents the storage used to store an object.
 type StorageClass string
 
-func (s StorageClass) IsGlacier() bool {
-	return s == "GLACIER"
-}
-
 type Metadata struct {
 	ACL                string
 	CacheControl       string
 	Expires            string
-	StorageClass       string
 	ContentType        string
 	ContentEncoding    string
 	ContentDisposition string
 	EncryptionMethod   string
-	EncryptionKeyID    string
 
 	UserDefined map[string]string
 

@@ -304,6 +304,24 @@ func TestUsageError(t *testing.T) {
 	})
 }
 
+func TestAppRequestPayerRemoved(t *testing.T) {
+	t.Parallel()
+
+	counter := newRequestCounter(t)
+	_, s5cmd := setup(t, withEndpointURL(counter.URL))
+
+	result := icmd.RunCmd(s5cmd("--request-payer", "requester", "ls"))
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals("Incorrect Usage: flag provided but not defined: -request-payer"),
+		1: equals("See 'xns --help' for usage"),
+	})
+	assert.Equal(t, counter.count(), int64(0))
+}
+
 func TestInvalidLoglevel(t *testing.T) {
 	t.Parallel()
 

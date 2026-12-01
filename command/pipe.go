@@ -39,10 +39,6 @@ Examples:
 
 func NewPipeCommandFlags() []cli.Flag {
 	pipeFlags := []cli.Flag{
-		&cli.StringFlag{
-			Name:  "storage-class",
-			Usage: "set storage class for target ('STANDARD','REDUCED_REDUNDANCY','GLACIER','STANDARD_IA','ONEZONE_IA','INTELLIGENT_TIERING','DEEP_ARCHIVE')",
-		},
 		&cli.IntFlag{
 			Name:    "concurrency",
 			Aliases: []string{"c"},
@@ -62,10 +58,6 @@ func NewPipeCommandFlags() []cli.Flag {
 		&cli.StringFlag{
 			Name:  "sse",
 			Usage: "perform server side encryption of the data at its destination, e.g. aws:kms",
-		},
-		&cli.StringFlag{
-			Name:  "sse-kms-key-id",
-			Usage: "customer master key (CMK) id for SSE-KMS encryption; leave it out if server-side generated key is desired",
 		},
 		&cli.StringFlag{
 			Name:  "acl",
@@ -143,9 +135,7 @@ type Pipe struct {
 
 	// flags
 	noClobber          bool
-	storageClass       storage.StorageClass
 	encryptionMethod   string
-	encryptionKeyID    string
 	acl                string
 	cacheControl       string
 	expires            string
@@ -184,11 +174,9 @@ func NewPipe(c *cli.Context, deleteSource bool) (*Pipe, error) {
 		deleteSource: deleteSource,
 		// flags
 		noClobber:          c.Bool("no-clobber"),
-		storageClass:       storage.StorageClass(c.String("storage-class")),
 		concurrency:        c.Int("concurrency"),
 		partSize:           c.Int64("part-size") * megabytes,
 		encryptionMethod:   c.String("sse"),
-		encryptionKeyID:    c.String("sse-kms-key-id"),
 		acl:                c.String("acl"),
 		cacheControl:       c.String("cache-control"),
 		expires:            c.String("expires"),
@@ -226,11 +214,9 @@ func (c Pipe) Run(ctx context.Context) error {
 		ACL:                c.acl,
 		CacheControl:       c.cacheControl,
 		Expires:            c.expires,
-		StorageClass:       string(c.storageClass),
 		ContentEncoding:    c.contentEncoding,
 		ContentDisposition: c.contentDisposition,
 		EncryptionMethod:   c.encryptionMethod,
-		EncryptionKeyID:    c.encryptionKeyID,
 	}
 
 	if c.contentType != "" {
@@ -248,9 +234,7 @@ func (c Pipe) Run(ctx context.Context) error {
 		Operation:   c.op,
 		Source:      nil,
 		Destination: c.dst,
-		Object: &storage.Object{
-			StorageClass: c.storageClass,
-		},
+		Object:      &storage.Object{},
 	}
 	log.Info(msg)
 

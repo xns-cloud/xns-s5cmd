@@ -84,10 +84,6 @@ var app = &cli.App{
 			Usage: "use ListObjectsV1 API for services that don't support ListObjectsV2",
 		},
 		&cli.StringFlag{
-			Name:  "request-payer",
-			Usage: "who pays for request (access requester pays buckets)",
-		},
-		&cli.StringFlag{
 			Name:  "profile",
 			Usage: "use the specified profile from the credentials file",
 		},
@@ -316,7 +312,6 @@ func NewStorageOpts(c *cli.Context) storage.Options {
 		MaxRetries:             c.Int("retry-count"),
 		NoSignRequest:          c.Bool("no-sign-request"),
 		NoVerifySSL:            c.Bool("no-verify-ssl"),
-		RequestPayer:           c.String("request-payer"),
 		UseListObjectsV1:       c.Bool("use-list-objects-v1"),
 		Profile:                c.String("profile"),
 		CredentialFile:         c.String("credentials-file"),

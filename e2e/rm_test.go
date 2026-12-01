@@ -242,11 +242,6 @@ func TestRemoveTenThousandS3Objects(t *testing.T) {
 func TestRemoveS3PrefixWithoutSlash(t *testing.T) {
 	t.Parallel()
 
-	// GCS throws key does not exist error, if an object can't be found
-	// as it does not use multi-delete. This behavior is different from
-	// Amazon S3, thus skip this test when used with GCS.
-	skipTestIfGCS(t, "GCS throws key does not exist error, which is a different output then aws")
-
 	s3client, s5cmd := setup(t)
 
 	bucket := s3BucketFromTestName(t)
@@ -470,11 +465,6 @@ func TestVariadicMultipleLocalFilesWithDirectory(t *testing.T) {
 // rm s3://bucket/object s3://bucket/object2
 func TestVariadicRemoveS3Objects(t *testing.T) {
 	t.Parallel()
-
-	// GCS throws key does not exist error, if an object can't be found
-	// as it does not use multi-delete. This behavior is different from
-	// Amazon S3, thus skip this test when used with GCS.
-	skipTestIfGCS(t, "GCS throws key does not exist error, which is a different output then aws")
 
 	s3client, s5cmd := setup(t)
 
@@ -749,11 +739,6 @@ func TestRemoveS3ObjectsPrefixRawFlag(t *testing.T) {
 
 func TestRemoveS3PrefixRawFlag(t *testing.T) {
 	t.Parallel()
-
-	// GCS gives key does not exist error, if an object can't be found
-	// as it does not use multi-delete. This behavior is different from
-	// Amazon S3, thus skip this test when used with GCS.
-	skipTestIfGCS(t, "GCS throws key does not exist error, which is a different output then aws")
 
 	s3client, s5cmd := setup(t)
 
@@ -1170,8 +1155,6 @@ func TestRemovetNonexistingLocalFile(t *testing.T) {
 }
 
 func TestVersionedListAndRemove(t *testing.T) {
-	skipTestIfGCS(t, "versioning is not supported in GCS")
-
 	t.Parallel()
 
 	bucket := s3BucketFromTestName(t)
@@ -1239,8 +1222,6 @@ func TestVersionedListAndRemove(t *testing.T) {
 }
 
 func TestRemoveByVersionID(t *testing.T) {
-	skipTestIfGCS(t, "versioning is not supported in GCS")
-
 	t.Parallel()
 
 	bucket := s3BucketFromTestName(t)

@@ -126,9 +126,5 @@ func validatePresignCommand(c *cli.Context) error {
 		return fmt.Errorf("remote source %q can not contain glob characters", src)
 	}
 
-	if err := checkVersioningWithGoogleEndpoint(c); err != nil {
-		return err
-	}
-
 	return nil
 }

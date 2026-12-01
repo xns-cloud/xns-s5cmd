@@ -218,8 +218,6 @@ func TestHeadObjectWildcardWithoutRawFlag(t *testing.T) {
 
 // head --version-id object s3://bucket/file.txt
 func TestHeadObjectWithVersionID(t *testing.T) {
-	skipTestIfGCS(t, "versioning is not supported in GCS")
-
 	t.Parallel()
 
 	bucket := s3BucketFromTestName(t)
