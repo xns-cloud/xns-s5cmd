@@ -2654,7 +2654,7 @@ func TestCopyS3ToLocalWithSameFilenameDontOverrideIfS3ObjectIsOlder(t *testing.T
 	putFile(t, s3client, bucket, filename, content+"\n")
 
 	// file on the fs is newer than the file on s3. expect an 'dont override'
-	// behaviour.
+	// behavior.
 	now := time.Now().UTC()
 	timestamp := fs.WithTimestamps(
 		now.Add(time.Minute), // access time

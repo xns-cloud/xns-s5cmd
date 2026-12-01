@@ -40,7 +40,7 @@ func TestRegisterJSONShape(t *testing.T) {
 	t.Run("failure", func(t *testing.T) {
 		result := registerResult{
 			Success: false,
-			Error:   `email "typo@example.com" is not recognised`,
+			Error:   `email "typo@example.com" is not recognized`,
 		}
 		data, _ := json.Marshal(result)
 		var parsed map[string]any
@@ -72,23 +72,23 @@ func TestRegisterNoBillingLanguage(t *testing.T) {
 	}
 }
 
-// TestRegisterUnrecognisedEmailOutput verifies AC-4: unrecognised email error
+// TestRegisterUnrecognizedEmailOutput verifies AC-4: unrecognized email error
 // names the email and distinguishes typo from pending (does not claim it's pending).
-func TestRegisterUnrecognisedEmailOutput(t *testing.T) {
+func TestRegisterUnrecognizedEmailOutput(t *testing.T) {
 	email := "nobody@example.com"
-	msg := "email " + `"` + email + `"` + " is not recognised — check for a typo (this is not a pending verification)"
+	msg := "email " + `"` + email + `"` + " is not recognized — check for a typo (this is not a pending verification)"
 
 	// The message must name the email.
 	if !containsCI(msg, email) {
-		t.Error("unrecognised email error must name the email address")
+		t.Error("unrecognized email error must name the email address")
 	}
-	// Must say "not recognised" or "unrecognised" — distinguishes from pending.
-	if !containsCI(msg, "not recognised") && !containsCI(msg, "unrecognised") {
-		t.Error("unrecognised email error must use 'not recognised' or 'unrecognised'")
+	// Must say "not recognized" or "unrecognized" — distinguishes from pending.
+	if !containsCI(msg, "not recognized") && !containsCI(msg, "unrecognized") {
+		t.Error("unrecognized email error must use 'not recognized' or 'unrecognized'")
 	}
 	// Must not claim the email is pending verification (AC-4: distinguishes typo from pending).
 	if containsCI(msg, "pending verification") && !containsCI(msg, "not a pending") {
-		t.Error("unrecognised email error must not suggest the email is pending verification")
+		t.Error("unrecognized email error must not suggest the email is pending verification")
 	}
 }
 

@@ -102,9 +102,9 @@ func TestSchemaVersion(t *testing.T) {
 }
 
 func TestFiveKeySchema(t *testing.T) {
-	// AC-11: profiles.default must have exactly 5 keys in serialised JSON.
+	// AC-11: profiles.default must have exactly 5 keys in serialized JSON.
 	// The original test used struct field accesses which prove nothing — a struct
-	// access can't catch a 6th JSON key being added. This test checks the serialised
+	// access can't catch a 6th JSON key being added. This test checks the serialized
 	// byte stream directly.
 	dir := t.TempDir()
 	overrideHome(t, dir)
@@ -114,7 +114,7 @@ func TestFiveKeySchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Read raw bytes to inspect the serialised shape.
+	// Read raw bytes to inspect the serialized shape.
 	credFile, err := credentialsFilePath()
 	if err != nil {
 		t.Fatal(err)
@@ -129,11 +129,11 @@ func TestFiveKeySchema(t *testing.T) {
 		Profiles map[string]map[string]any `json:"profiles"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatalf("parsing serialised credentials: %v", err)
+		t.Fatalf("parsing serialized credentials: %v", err)
 	}
 	def, ok := raw.Profiles["default"]
 	if !ok {
-		t.Fatal("profiles.default not present in serialised JSON")
+		t.Fatal("profiles.default not present in serialized JSON")
 	}
 
 	want := map[string]bool{
