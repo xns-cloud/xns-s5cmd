@@ -165,6 +165,29 @@ func Upsert(path, name string, p Profile) error {
 	return SaveTo(path, creds)
 }
 
+// EnsureDefaultProfileAt makes sure the XNS credentials file at path has a
+// profile named default, without touching anything already there. An absent
+// file is created with an empty default profile, which becomes active. A
+// valid file without a default profile gets an empty one and keeps its active
+// profile. A file that already has a default profile, or that cannot be read
+// as XNS credentials, is not written at all and no error is returned.
+func EnsureDefaultProfileAt(path string) error {
+	creds, err := LoadFrom(path)
+	if errors.Is(err, ErrNoCredentials) {
+		return SaveTo(path, DefaultCredentials("", "", "", "", ""))
+	}
+	if err != nil {
+		return nil
+	}
+
+	if _, ok := creds.Profiles["default"]; ok {
+		return nil
+	}
+
+	creds.Profiles["default"] = Profile{}
+	return SaveTo(path, creds)
+}
+
 // ActiveProfile returns the active profile from the credentials.
 func (c *Credentials) GetActiveProfile() (*Profile, error) {
 	p, ok := c.Profiles[c.ActiveProfile]

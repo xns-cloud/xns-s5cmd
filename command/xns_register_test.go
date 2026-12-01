@@ -1,9 +1,17 @@
 package command
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/urfave/cli/v2"
 )
 
 // TestRegisterJSONShape verifies AC-7: --json output is {success:true|false,...}.
@@ -11,7 +19,7 @@ func TestRegisterJSONShape(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		result := registerResult{
 			Success: true,
-			Message: "Account ready. Credentials written to ~/.xns/credentials.",
+			Message: "Account created. No keys were saved. To get keys, open your Relayer dashboard, go to Identity & Access, Users, Create User, then run: xns auth login --endpoint <your Relayer address> --access-key <your access key>",
 		}
 		data, err := json.Marshal(result)
 		if err != nil {
@@ -86,7 +94,7 @@ func TestRegisterUnrecognisedEmailOutput(t *testing.T) {
 
 // TestRegisterAccountReadyMessage verifies AC-4: success message is exact.
 func TestRegisterAccountReadyMessage(t *testing.T) {
-	expected := "Account ready. Credentials written to ~/.xns/credentials."
+	expected := "Account created. No keys were saved. To get keys, open your Relayer dashboard, go to Identity & Access, Users, Create User, then run: xns auth login --endpoint <your Relayer address> --access-key <your access key>"
 	result := registerResult{Success: true, Message: expected}
 	data, _ := json.Marshal(result)
 	var parsed map[string]any
@@ -126,4 +134,196 @@ func TestRegisterES3AnnounceComponents(t *testing.T) {
 
 func containsCI(s, substr string) bool {
 	return len(substr) > 0 && strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+}
+
+const expectedRegisterDoneMessage = "Account created. No keys were saved. To get keys, open your Relayer dashboard, go to Identity & Access, Users, Create User, then run: xns auth login --endpoint <your Relayer address> --access-key <your access key>"
+
+const registerFixtureBefore = `{
+  "version": 1,
+  "profiles": {
+    "work": {
+      "endpoint": "http://relayer.example.com:9000",
+      "access_key_id": "AKEXAMPLEWORK",
+      "secret_access_key": "example-secret-work",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "home": {
+      "endpoint": "https://home.example.com:9443",
+      "access_key_id": "AKEXAMPLEHOME",
+      "secret_access_key": "example-secret-home",
+      "cost_center_id": "",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "work"
+}`
+
+const registerFixtureAfter = `{
+  "version": 1,
+  "profiles": {
+    "work": {
+      "endpoint": "http://relayer.example.com:9000",
+      "access_key_id": "AKEXAMPLEWORK",
+      "secret_access_key": "example-secret-work",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "home": {
+      "endpoint": "https://home.example.com:9443",
+      "access_key_id": "AKEXAMPLEHOME",
+      "secret_access_key": "example-secret-home",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "default": {
+      "endpoint": "",
+      "access_key_id": "",
+      "secret_access_key": "",
+      "cost_center_id": "",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "work"
+}`
+
+// parseJSONFile reads path and decodes it into a generic value.
+func parseJSONFile(t *testing.T, path string) any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatalf("%s is not JSON: %v", path, err)
+	}
+	return v
+}
+
+// captureStderr redirects os.Stderr to a pipe and returns what fn wrote.
+func captureStderr(fn func()) string {
+	r, w, _ := os.Pipe()
+	old := os.Stderr
+	os.Stderr = w
+	fn()
+	w.Close()
+	os.Stderr = old
+	var buf bytes.Buffer
+	io.Copy(&buf, r)
+	r.Close()
+	return buf.String()
+}
+
+func TestFinishRegisterKeepsExistingProfiles(t *testing.T) {
+	var want any
+	if err := json.Unmarshal([]byte(registerFixtureAfter), &want); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, printJSON := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "credentials")
+		if err := os.WriteFile(path, []byte(registerFixtureBefore), 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		var err error
+		out := captureStdout(func() { err = finishRegister(printJSON, path) })
+		if err != nil {
+			t.Fatalf("json=%v: expected exit 0, got %v", printJSON, err)
+		}
+
+		if printJSON {
+			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			var gotOut map[string]any
+			if len(lines) != 1 || json.Unmarshal([]byte(lines[0]), &gotOut) != nil {
+				t.Fatalf("json=true: stdout is not one JSON line: %q", out)
+			}
+			wantOut := map[string]any{"success": true, "message": expectedRegisterDoneMessage}
+			gotData, _ := json.Marshal(gotOut)
+			wantData, _ := json.Marshal(wantOut)
+			if !bytes.Equal(gotData, wantData) {
+				t.Errorf("json=true: stdout\nwant %s\n got %s", wantData, gotData)
+			}
+		} else if out != expectedRegisterDoneMessage+"\n" {
+			t.Errorf("json=false: stdout\nwant %q\n got %q", expectedRegisterDoneMessage+"\n", out)
+		}
+
+		got := parseJSONFile(t, path)
+		gotData, _ := json.Marshal(got)
+		wantData, _ := json.Marshal(want)
+		if !bytes.Equal(gotData, wantData) {
+			t.Errorf("json=%v: file\nwant %s\n got %s", printJSON, wantData, gotData)
+		}
+	}
+}
+
+func TestFinishRegisterLeavesUnusableFileAlone(t *testing.T) {
+	testcases := []struct {
+		name    string
+		content string
+	}{
+		{name: "version 2", content: strings.Replace(registerFixtureBefore, `"version": 1`, `"version": 2`, 1)},
+		{name: "not JSON", content: "not json at all"},
+		{name: "AWS INI", content: "[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "credentials")
+			if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			var err error
+			out := captureStdout(func() { err = finishRegister(false, path) })
+			if err != nil {
+				t.Fatalf("expected exit 0, got %v", err)
+			}
+			if out != expectedRegisterDoneMessage+"\n" {
+				t.Errorf("stdout\nwant %q\n got %q", expectedRegisterDoneMessage+"\n", out)
+			}
+
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if string(data) != tc.content {
+				t.Errorf("file changed\nwant %q\n got %q", tc.content, string(data))
+			}
+		})
+	}
+}
+
+func TestFinishRegisterWriteFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory mode 0500 does not block writes on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a 0500 directory")
+	}
+
+	dir := filepath.Join(t.TempDir(), "readonly")
+	if err := os.Mkdir(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0700) })
+	path := filepath.Join(dir, "credentials")
+
+	var err error
+	var out string
+	errOut := captureStderr(func() {
+		out = captureStdout(func() { err = finishRegister(false, path) })
+	})
+
+	var exitErr cli.ExitCoder
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		t.Fatalf("expected exit 1, got %v", err)
+	}
+	if !strings.HasPrefix(errOut, "writing credentials: ") || strings.TrimSpace(errOut) == "writing credentials:" {
+		t.Errorf("stderr: want `writing credentials: <error>`, got %q", errOut)
+	}
+	if out != "" {
+		t.Errorf("stdout: want nothing, got %q", out)
+	}
 }

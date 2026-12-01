@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -359,5 +360,160 @@ func overrideHome(t *testing.T, dir string) {
 		old := os.Getenv("HOME")
 		os.Setenv("HOME", dir)
 		t.Cleanup(func() { os.Setenv("HOME", old) })
+	}
+}
+
+const ensureFixtureBefore = `{
+  "version": 1,
+  "profiles": {
+    "work": {
+      "endpoint": "http://relayer.example.com:9000",
+      "access_key_id": "AKEXAMPLEWORK",
+      "secret_access_key": "example-secret-work",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "home": {
+      "endpoint": "https://home.example.com:9443",
+      "access_key_id": "AKEXAMPLEHOME",
+      "secret_access_key": "example-secret-home",
+      "cost_center_id": "",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "work"
+}`
+
+const ensureFixtureAfter = `{
+  "version": 1,
+  "profiles": {
+    "work": {
+      "endpoint": "http://relayer.example.com:9000",
+      "access_key_id": "AKEXAMPLEWORK",
+      "secret_access_key": "example-secret-work",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "home": {
+      "endpoint": "https://home.example.com:9443",
+      "access_key_id": "AKEXAMPLEHOME",
+      "secret_access_key": "example-secret-home",
+      "cost_center_id": "",
+      "muse_token": ""
+    },
+    "default": {
+      "endpoint": "",
+      "access_key_id": "",
+      "secret_access_key": "",
+      "cost_center_id": "",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "work"
+}`
+
+// assertFileJSON fails unless the file at path decodes to the same value as want.
+func assertFileJSON(t *testing.T, path, want string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, expected any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("file is not JSON: %v", err)
+	}
+	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+		t.Fatal(err)
+	}
+	gotData, _ := json.Marshal(got)
+	wantData, _ := json.Marshal(expected)
+	if string(gotData) != string(wantData) {
+		t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+	}
+}
+
+func TestEnsureDefaultProfileAddsEmptyDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(path, []byte(ensureFixtureBefore), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EnsureDefaultProfileAt(path); err != nil {
+		t.Fatalf("EnsureDefaultProfileAt: %v", err)
+	}
+
+	assertFileJSON(t, path, ensureFixtureAfter)
+
+	creds, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds.ActiveProfile != "work" {
+		t.Errorf("active_profile: want work, got %q", creds.ActiveProfile)
+	}
+}
+
+func TestEnsureDefaultProfileCreatesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials")
+
+	if err := EnsureDefaultProfileAt(path); err != nil {
+		t.Fatalf("EnsureDefaultProfileAt: %v", err)
+	}
+
+	assertFileJSON(t, path, `{
+  "version": 1,
+  "profiles": {
+    "default": {
+      "endpoint": "",
+      "access_key_id": "",
+      "secret_access_key": "",
+      "cost_center_id": "",
+      "muse_token": ""
+    }
+  },
+  "active_profile": "default"
+}`)
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0600 {
+		t.Errorf("expected mode 0600, got %o", mode)
+	}
+}
+
+func TestEnsureDefaultProfileLeavesExistingDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials")
+	content := strings.Replace(ensureFixtureBefore, `"home"`, `"default"`, 1)
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(path, past, past); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EnsureDefaultProfileAt(path); err != nil {
+		t.Fatalf("EnsureDefaultProfileAt: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != content {
+		t.Errorf("file changed\nwant %q\n got %q", content, string(data))
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(past) {
+		t.Errorf("modification time changed: want %v, got %v", past, info.ModTime())
 	}
 }
