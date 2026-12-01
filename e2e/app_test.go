@@ -244,6 +244,11 @@ func TestAppSelectRemovedEveryForm(t *testing.T) {
 			args:     []string{"select", "--help"},
 			expected: `ERROR "select": XNS storage does not support S3 Select.`,
 		},
+		{
+			name:     "help command",
+			args:     []string{"help", "select"},
+			expected: `ERROR "select": XNS storage does not support S3 Select.`,
+		},
 	}
 
 	for _, tc := range testcases {

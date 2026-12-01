@@ -187,6 +187,10 @@ var app = &cli.App{
 		// After callback is not called if app exists with cli.Exit.
 		parallel.Close()
 		log.Close()
+		// The help command (`xns help <name>`) returns normally after this
+		// call, which would run After and close the logger a second time.
+		// Exit here so every not-found path ends once, with exit code 1.
+		os.Exit(1)
 	},
 	OnUsageError: func(c *cli.Context, err error, isSubcommand bool) error {
 		if err != nil {
