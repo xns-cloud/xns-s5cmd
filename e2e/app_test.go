@@ -210,6 +210,63 @@ func TestAppUnknownCommand(t *testing.T) {
 	})
 }
 
+func TestAppSelectRemoved(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	cmd := s5cmd("select")
+	result := icmd.RunCmd(cmd)
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals(`ERROR "select": XNS storage does not support S3 Select.`),
+	})
+}
+
+func TestAppSelectRemovedEveryForm(t *testing.T) {
+	t.Parallel()
+
+	testcases := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "json with options and arguments",
+			args:     []string{"--json", "select", "csv", "--query", "x", "s3://b/k"},
+			expected: `{"command":"select","error":"XNS storage does not support S3 Select."}`,
+		},
+		{
+			name:     "help",
+			args:     []string{"select", "--help"},
+			expected: `ERROR "select": XNS storage does not support S3 Select.`,
+		},
+	}
+
+	for _, tc := range testcases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			counter := newRequestCounter(t)
+			_, s5cmd := setup(t, withEndpointURL(counter.URL))
+
+			result := icmd.RunCmd(s5cmd(tc.args...))
+
+			result.Assert(t, icmd.Expected{ExitCode: 1})
+
+			assertLines(t, result.Stdout(), map[int]compareFunc{})
+			assertLines(t, result.Stderr(), map[int]compareFunc{
+				0: equals(tc.expected),
+			})
+			assert.Equal(t, counter.count(), int64(0))
+		})
+	}
+}
+
 func TestAppHelp(t *testing.T) {
 	t.Parallel()
 

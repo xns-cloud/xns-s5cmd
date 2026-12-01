@@ -76,15 +76,6 @@ func TestCompletionFlag(t *testing.T) {
 			shell: "/bin/pwsh",
 		},
 		{
-			name:          "select complete empty string",
-			precedingArgs: []string{"select"},
-			arg:           "",
-			expected: map[int]compareFunc{
-				0: equals("s3://%s/", bucket),
-			},
-			shell: "/bin/pwsh",
-		},
-		{
 			name:          "cp complete bucket names in pwsh",
 			precedingArgs: []string{"cp"},
 			arg:           "s3://",

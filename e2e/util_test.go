@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
 	urlpkg "net/url"
 	"os"
 	"os/exec"
@@ -20,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1206,4 +1209,28 @@ func indexSlice(slice []string, target string, fn func(str, target string) bool)
 		}
 	}
 	return -1
+}
+
+// requestCounter is an endpoint that answers every request with 500 and
+// counts them, for tests that assert a command sends no request at all.
+type requestCounter struct {
+	requests int64
+	URL      string
+}
+
+func newRequestCounter(t *testing.T) *requestCounter {
+	t.Helper()
+
+	rc := &requestCounter{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt64(&rc.requests, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	rc.URL = srv.URL
+	return rc
+}
+
+func (rc *requestCounter) count() int64 {
+	return atomic.LoadInt64(&rc.requests)
 }

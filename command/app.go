@@ -20,6 +20,10 @@ const (
 	defaultRetryCount  = 10
 
 	appName = "xns"
+
+	// selectRemovedSentence is printed for every form of the removed select
+	// command, directly or as a line of a run file.
+	selectRemovedSentence = "XNS storage does not support S3 Select."
 )
 
 var app = &cli.App{
@@ -179,6 +183,9 @@ var app = &cli.App{
 			Command: command,
 			Err:     "command not found",
 		}
+		if command == "select" {
+			msg.Err = selectRemovedSentence
+		}
 		log.Error(msg)
 
 		// After callback is not called if app exists with cli.Exit.
@@ -329,7 +336,6 @@ func Commands() []*cli.Command {
 		NewMoveCommand(),
 		NewMakeBucketCommand(),
 		NewRemoveBucketCommand(),
-		NewSelectCommand(),
 		NewSizeCommand(),
 		NewCatCommand(),
 		NewPipeCommand(),

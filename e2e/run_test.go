@@ -162,6 +162,56 @@ func TestRunFromFile(t *testing.T) {
 	assertLines(t, result.Stderr(), map[int]compareFunc{})
 }
 
+func TestRunFromFileSelectLineFails(t *testing.T) {
+	t.Parallel()
+
+	s3client, s5cmd := setup(t)
+
+	bucket := s3BucketFromTestName(t)
+	createBucket(t, s3client, bucket)
+	putFile(t, s3client, bucket, "file1.txt", "content")
+
+	filecontent := strings.Join([]string{
+		fmt.Sprintf("ls s3://%v", bucket),
+		"select x",
+		fmt.Sprintf("ls s3://%v", bucket),
+	}, "\n")
+
+	file := fs.NewFile(t, "prefix", fs.WithContent(filecontent))
+	defer file.Remove()
+
+	result := icmd.RunCmd(s5cmd("run", file.Path()))
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{
+		0: suffix("file1.txt"),
+		1: suffix("file1.txt"),
+	})
+
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: contains(`"select" command (line: 1): XNS storage does not support S3 Select.`),
+	})
+}
+
+func TestRunFromFileUnknownLineKeepsExitZero(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	file := fs.NewFile(t, "prefix", fs.WithContent("unknowncmd"))
+	defer file.Remove()
+
+	result := icmd.RunCmd(s5cmd("run", file.Path()))
+
+	result.Assert(t, icmd.Success)
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: contains(`"unknowncmd" command (line: 0) not found`),
+	})
+}
+
 func TestRunFromFileJSON(t *testing.T) {
 	t.Parallel()
 
