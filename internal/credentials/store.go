@@ -194,8 +194,9 @@ func EnsureDefaultProfileAt(path string) error {
 	return SaveTo(path, creds)
 }
 
-// keepsEveryField reports whether writing creds back would reproduce the file
-// at path field for field, i.e. the file holds nothing Credentials cannot carry.
+// keepsEveryField reports whether writing creds back would keep every field
+// of the file at path: each key on disk must come back with the same value.
+// Keys missing on disk are fine; they are written back as empty strings.
 func keepsEveryField(path string, creds *Credentials) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -209,7 +210,26 @@ func keepsEveryField(path string, creds *Credentials) bool {
 	if err != nil || json.Unmarshal(out, &roundTrip) != nil {
 		return false
 	}
-	return reflect.DeepEqual(onDisk, roundTrip)
+	return covers(roundTrip, onDisk)
+}
+
+// covers reports whether have holds every key of want with an equal value.
+func covers(have, want any) bool {
+	w, ok := want.(map[string]any)
+	if !ok {
+		return reflect.DeepEqual(have, want)
+	}
+	h, ok := have.(map[string]any)
+	if !ok {
+		return false
+	}
+	for k, wv := range w {
+		hv, present := h[k]
+		if !present || !covers(hv, wv) {
+			return false
+		}
+	}
+	return true
 }
 
 // ActiveProfile returns the active profile from the credentials.

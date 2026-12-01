@@ -120,7 +120,7 @@ func TestPoll3StateVerifiedTrue(t *testing.T) {
 	client := NewClient(srv.URL)
 	// Override poll interval for test speed.
 	origInterval := PollInterval
-	_ = origInterval // keep reference; use context timeout instead of overriding const
+	_ = origInterval // keep reference; this test uses a context timeout instead of overriding the interval
 
 	// Use a very short poll by creating a custom client with overridden ticker logic.
 	// We test CheckEmailVerified directly for state transitions.
@@ -143,8 +143,8 @@ func TestPoll3StateVerifiedTrue(t *testing.T) {
 	}
 }
 
-// TestPoll3StateUnrecognised: polls get {verified:false, exists:false} => unrecognised.
-func TestPoll3StateUnrecognised(t *testing.T) {
+// TestPoll3StateUnrecognized: polls get {verified:false, exists:false} => unrecognised.
+func TestPoll3StateUnrecognized(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{

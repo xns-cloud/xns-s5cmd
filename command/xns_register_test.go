@@ -360,3 +360,33 @@ func TestRegisterCommandUnrecognizedEmail(t *testing.T) {
 		t.Errorf("credentials file written for an unrecognized email: %v", statErr)
 	}
 }
+
+func TestFinishRegisterAddsDefaultWhenProfileLacksAKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials")
+	before := strings.Replace(registerFixtureBefore, `"cost_center_id": "",
+      "muse_token": ""
+    },
+    "home"`, `"cost_center_id": ""
+    },
+    "home"`, 1)
+	if before == registerFixtureBefore {
+		t.Fatal("fixture edit did not apply")
+	}
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	captureStdout(func() { err = finishRegister(false, path) })
+	if err != nil {
+		t.Fatalf("expected exit 0, got %v", err)
+	}
+	var want any
+	if err := json.Unmarshal([]byte(registerFixtureAfter), &want); err != nil {
+		t.Fatal(err)
+	}
+	gotData, _ := json.Marshal(parseJSONFile(t, path))
+	wantData, _ := json.Marshal(want)
+	if !bytes.Equal(gotData, wantData) {
+		t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+	}
+}
