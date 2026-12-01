@@ -365,7 +365,7 @@ func TestUsageError(t *testing.T) {
 	})
 }
 
-func TestAppRequestPayerRemoved(t *testing.T) {
+func TestAppRemovedGlobalOptionIsUnknown(t *testing.T) {
 	t.Parallel()
 
 	counter := newRequestCounter(t)
