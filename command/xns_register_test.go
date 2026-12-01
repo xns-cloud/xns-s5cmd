@@ -2,57 +2,24 @@ package command
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urfave/cli/v2"
+
+	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
 )
-
-// TestRegisterJSONShape verifies AC-7: --json output is {success:true|false,...}.
-func TestRegisterJSONShape(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		result := registerResult{
-			Success: true,
-			Message: "Account created. No keys were saved. To get keys, open your Relayer dashboard, go to Identity & Access, Users, Create User, then run: xns auth login --endpoint <your Relayer address> --access-key <your access key>",
-		}
-		data, err := json.Marshal(result)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var parsed map[string]any
-		if err := json.Unmarshal(data, &parsed); err != nil {
-			t.Fatalf("not valid JSON: %v", err)
-		}
-		if v, _ := parsed["success"].(bool); !v {
-			t.Error("expected success=true")
-		}
-		if _, ok := parsed["message"]; !ok {
-			t.Error("expected message field in success response")
-		}
-	})
-
-	t.Run("failure", func(t *testing.T) {
-		result := registerResult{
-			Success: false,
-			Error:   `email "typo@example.com" is not recognized`,
-		}
-		data, _ := json.Marshal(result)
-		var parsed map[string]any
-		json.Unmarshal(data, &parsed)
-		if v, _ := parsed["success"].(bool); v {
-			t.Error("expected success=false")
-		}
-		if _, ok := parsed["error"]; !ok {
-			t.Error("expected error field on failure")
-		}
-	})
-}
 
 // TestRegisterNoBillingLanguage verifies ES-3 scope note: no billing/card language.
 func TestRegisterNoBillingLanguage(t *testing.T) {
@@ -69,38 +36,6 @@ func TestRegisterNoBillingLanguage(t *testing.T) {
 				t.Errorf("announcement %q must not contain billing language %q (ES-3 scope note)", msg, b)
 			}
 		}
-	}
-}
-
-// TestRegisterUnrecognizedEmailOutput verifies AC-4: unrecognized email error
-// names the email and distinguishes typo from pending (does not claim it's pending).
-func TestRegisterUnrecognizedEmailOutput(t *testing.T) {
-	email := "nobody@example.com"
-	msg := "email " + `"` + email + `"` + " is not recognized — check for a typo (this is not a pending verification)"
-
-	// The message must name the email.
-	if !containsCI(msg, email) {
-		t.Error("unrecognized email error must name the email address")
-	}
-	// Must say "not recognized" or "unrecognized" — distinguishes from pending.
-	if !containsCI(msg, "not recognized") && !containsCI(msg, "unrecognized") {
-		t.Error("unrecognized email error must use 'not recognized' or 'unrecognized'")
-	}
-	// Must not claim the email is pending verification (AC-4: distinguishes typo from pending).
-	if containsCI(msg, "pending verification") && !containsCI(msg, "not a pending") {
-		t.Error("unrecognized email error must not suggest the email is pending verification")
-	}
-}
-
-// TestRegisterAccountReadyMessage verifies AC-4: success message is exact.
-func TestRegisterAccountReadyMessage(t *testing.T) {
-	expected := "Account created. No keys were saved. To get keys, open your Relayer dashboard, go to Identity & Access, Users, Create User, then run: xns auth login --endpoint <your Relayer address> --access-key <your access key>"
-	result := registerResult{Success: true, Message: expected}
-	data, _ := json.Marshal(result)
-	var parsed map[string]any
-	json.Unmarshal(data, &parsed)
-	if parsed["message"] != expected {
-		t.Errorf("expected exact success message, got: %v", parsed["message"])
 	}
 }
 
@@ -258,11 +193,19 @@ func TestFinishRegisterKeepsExistingProfiles(t *testing.T) {
 	}
 }
 
-func TestFinishRegisterLeavesUnusableFileAlone(t *testing.T) {
+func TestFinishRegisterLeavesFileAlone(t *testing.T) {
 	testcases := []struct {
 		name    string
 		content string
 	}{
+		{name: "default without keys", content: strings.Replace(registerFixtureBefore, `"home": {`, `"default": {"endpoint": "", "access_key_id": "", "secret_access_key": "", "cost_center_id": "", "muse_token": ""},
+    "home": {`, 1)},
+		{name: "field outside the profile schema", content: strings.Replace(registerFixtureBefore, `"muse_token": ""
+    },
+    "home"`, `"muse_token": "",
+      "region": "us-east-1"
+    },
+    "home"`, 1)},
 		{name: "version 2", content: strings.Replace(registerFixtureBefore, `"version": 1`, `"version": 2`, 1)},
 		{name: "not JSON", content: "not json at all"},
 		{name: "AWS INI", content: "[default]\naws_access_key_id = AK\naws_secret_access_key = SK\n"},
@@ -325,5 +268,95 @@ func TestFinishRegisterWriteFailure(t *testing.T) {
 	}
 	if out != "" {
 		t.Errorf("stdout: want nothing, got %q", out)
+	}
+}
+
+// stubConsole answers the two Console calls register makes: sign-up (201) and
+// one email-verified poll with the given verified/exists pair.
+func stubConsole(t *testing.T, verified, exists bool) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/auth/register":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"success":true,"userId":"u1"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/auth/email-verified":
+			fmt.Fprintf(w, `{"verified":%v,"exists":%v}`, verified, exists)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	old := register.PollInterval
+	register.PollInterval = 10 * time.Millisecond
+	t.Cleanup(func() { register.PollInterval = old })
+	return srv.URL
+}
+
+// runRegisterCmd runs the register command as the CLI parses it, without the
+// root app's logger setup (which a test process can run only once).
+func runRegisterCmd(args ...string) error {
+	app := &cli.App{Name: "xns", Commands: []*cli.Command{NewRegisterCommand()}}
+	return app.RunContext(context.Background(), append([]string{"xns", "register"}, args...))
+}
+
+func TestRegisterCommandWritesThroughEnsureDefault(t *testing.T) {
+	var want any
+	if err := json.Unmarshal([]byte(registerFixtureAfter), &want); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := stubConsole(t, true, true)
+	home := t.TempDir()
+	overrideHomeAuth(t, home)
+	path := filepath.Join(home, ".xns", "credentials")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(registerFixtureBefore), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var err error
+	out := captureStdout(func() {
+		err = runRegisterCmd("--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B")
+	})
+	if err != nil {
+		t.Fatalf("expected exit 0, got %v", err)
+	}
+	if !strings.HasSuffix(out, expectedRegisterDoneMessage+"\n") {
+		t.Errorf("stdout does not end with the done message: %q", out)
+	}
+	gotData, _ := json.Marshal(parseJSONFile(t, path))
+	wantData, _ := json.Marshal(want)
+	if !bytes.Equal(gotData, wantData) {
+		t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+	}
+}
+
+func TestRegisterCommandUnrecognizedEmail(t *testing.T) {
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+
+	endpoint := stubConsole(t, false, false)
+	home := t.TempDir()
+	overrideHomeAuth(t, home)
+
+	var err error
+	errOut := captureStderr(func() {
+		captureStdout(func() {
+			err = runRegisterCmd("--endpoint", endpoint, "--email", "typo@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B")
+		})
+	})
+	var exitErr cli.ExitCoder
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		t.Fatalf("expected exit 1, got %v", err)
+	}
+	want := `email "typo@example.com" is not recognized — check for a typo (this is not a pending verification)` + "\n"
+	if errOut != want {
+		t.Errorf("stderr\nwant %q\n got %q", want, errOut)
+	}
+	if _, statErr := os.Stat(filepath.Join(home, ".xns", "credentials")); !os.IsNotExist(statErr) {
+		t.Errorf("credentials file written for an unrecognized email: %v", statErr)
 	}
 }

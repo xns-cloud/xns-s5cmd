@@ -102,7 +102,7 @@ func TestSchemaVersion(t *testing.T) {
 }
 
 func TestFiveKeySchema(t *testing.T) {
-	// AC-11: profiles.default must have exactly 5 keys in serialized JSON.
+	// profiles.default must have exactly 5 keys in serialized JSON.
 	// The original test used struct field accesses which prove nothing — a struct
 	// access can't catch a 6th JSON key being added. This test checks the serialized
 	// byte stream directly.

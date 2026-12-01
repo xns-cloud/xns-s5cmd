@@ -116,8 +116,8 @@ func runRegister(c *cli.Context) error {
 		// Should not reach here (only returned on cancellation).
 		return emitRegisterResult(printJSON, false, "", "verification polling interrupted")
 
-	case register.VerifiedUnrecognised:
-		// AC-4: exit non-zero naming the email as unrecognized.
+	case register.VerifiedUnrecognized:
+		// Exit non-zero naming the email as unrecognized.
 		msg := fmt.Sprintf("email %q is not recognized — check for a typo (this is not a pending verification)", email)
 		return emitRegisterResult(printJSON, false, "", msg)
 	}

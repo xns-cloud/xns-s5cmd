@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 )
 
 // ErrNoCredentials is returned when the credentials file does not exist.
@@ -183,9 +184,32 @@ func EnsureDefaultProfileAt(path string) error {
 	if _, ok := creds.Profiles["default"]; ok {
 		return nil
 	}
+	// DECISION: a file carrying fields outside the five-key profile schema is
+	// left alone, because saving it back through Credentials would drop them.
+	if !keepsEveryField(path, creds) {
+		return nil
+	}
 
 	creds.Profiles["default"] = Profile{}
 	return SaveTo(path, creds)
+}
+
+// keepsEveryField reports whether writing creds back would reproduce the file
+// at path field for field, i.e. the file holds nothing Credentials cannot carry.
+func keepsEveryField(path string, creds *Credentials) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var onDisk, roundTrip any
+	if json.Unmarshal(data, &onDisk) != nil {
+		return false
+	}
+	out, err := json.Marshal(creds)
+	if err != nil || json.Unmarshal(out, &roundTrip) != nil {
+		return false
+	}
+	return reflect.DeepEqual(onDisk, roundTrip)
 }
 
 // ActiveProfile returns the active profile from the credentials.

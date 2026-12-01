@@ -159,8 +159,8 @@ func TestPoll3StateUnrecognised(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if state != VerifiedUnrecognised {
-		t.Errorf("expected VerifiedUnrecognised, got %v", state)
+	if state != VerifiedUnrecognized {
+		t.Errorf("expected VerifiedUnrecognized, got %v", state)
 	}
 }
 
