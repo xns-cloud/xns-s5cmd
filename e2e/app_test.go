@@ -272,6 +272,20 @@ func TestAppSelectRemovedEveryForm(t *testing.T) {
 	}
 }
 
+func TestAppHelpUnknownCommand(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	result := icmd.RunCmd(s5cmd("help", "nosuch"))
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals(`ERROR "nosuch": command not found`),
+	})
+}
+
 func TestAppHelp(t *testing.T) {
 	t.Parallel()
 

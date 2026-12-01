@@ -200,6 +200,8 @@ func TestFinishRegisterLeavesFileAlone(t *testing.T) {
 	}{
 		{name: "default without keys", content: strings.Replace(registerFixtureBefore, `"home": {`, `"default": {"endpoint": "", "access_key_id": "", "secret_access_key": "", "cost_center_id": "", "muse_token": ""},
     "home": {`, 1)},
+		{name: "field outside the top-level schema", content: strings.Replace(registerFixtureBefore, `"active_profile": "work"`, `"active_profile": "work",
+  "note": "kept by hand"`, 1)},
 		{name: "field outside the profile schema", content: strings.Replace(registerFixtureBefore, `"muse_token": ""
     },
     "home"`, `"muse_token": "",
@@ -301,35 +303,53 @@ func runRegisterCmd(args ...string) error {
 }
 
 func TestRegisterCommandWritesThroughEnsureDefault(t *testing.T) {
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+
 	var want any
 	if err := json.Unmarshal([]byte(registerFixtureAfter), &want); err != nil {
 		t.Fatal(err)
 	}
 	endpoint := stubConsole(t, true, true)
-	home := t.TempDir()
-	overrideHomeAuth(t, home)
-	path := filepath.Join(home, ".xns", "credentials")
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(registerFixtureBefore), 0600); err != nil {
-		t.Fatal(err)
-	}
+	for _, printJSON := range []bool{false, true} {
+		home := t.TempDir()
+		overrideHomeAuth(t, home)
+		path := filepath.Join(home, ".xns", "credentials")
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(registerFixtureBefore), 0600); err != nil {
+			t.Fatal(err)
+		}
 
-	var err error
-	out := captureStdout(func() {
-		err = runRegisterCmd("--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B")
-	})
-	if err != nil {
-		t.Fatalf("expected exit 0, got %v", err)
-	}
-	if !strings.HasSuffix(out, expectedRegisterDoneMessage+"\n") {
-		t.Errorf("stdout does not end with the done message: %q", out)
-	}
-	gotData, _ := json.Marshal(parseJSONFile(t, path))
-	wantData, _ := json.Marshal(want)
-	if !bytes.Equal(gotData, wantData) {
-		t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B"}
+		if printJSON {
+			args = append([]string{"--json"}, args...)
+		}
+		var err error
+		out := captureStdout(func() { err = runRegisterCmd(args...) })
+		if err != nil {
+			t.Fatalf("json=%v: expected exit 0, got %v", printJSON, err)
+		}
+		if printJSON {
+			wantOut, _ := json.Marshal(map[string]any{"success": true, "message": expectedRegisterDoneMessage})
+			var gotOut map[string]any
+			if strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &gotOut) != nil {
+				t.Fatalf("json=true: stdout is not one JSON line: %q", out)
+			}
+			gotData, _ := json.Marshal(gotOut)
+			if !bytes.Equal(gotData, wantOut) {
+				t.Errorf("json=true: stdout\nwant %s\n got %s", wantOut, gotData)
+			}
+		} else if !strings.HasSuffix(out, expectedRegisterDoneMessage+"\n") {
+			t.Errorf("stdout does not end with the done message: %q", out)
+		}
+		gotData, _ := json.Marshal(parseJSONFile(t, path))
+		wantData, _ := json.Marshal(want)
+		if !bytes.Equal(gotData, wantData) {
+			t.Errorf("json=%v: file\nwant %s\n got %s", printJSON, wantData, gotData)
+		}
 	}
 }
 
@@ -362,31 +382,42 @@ func TestRegisterCommandUnrecognizedEmail(t *testing.T) {
 }
 
 func TestFinishRegisterAddsDefaultWhenProfileLacksAKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "credentials")
-	before := strings.Replace(registerFixtureBefore, `"cost_center_id": "",
-      "muse_token": ""
-    },
-    "home"`, `"cost_center_id": ""
-    },
-    "home"`, 1)
-	if before == registerFixtureBefore {
-		t.Fatal("fixture edit did not apply")
-	}
-	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
-		t.Fatal(err)
-	}
-	var err error
-	captureStdout(func() { err = finishRegister(false, path) })
-	if err != nil {
-		t.Fatalf("expected exit 0, got %v", err)
-	}
 	var want any
 	if err := json.Unmarshal([]byte(registerFixtureAfter), &want); err != nil {
 		t.Fatal(err)
 	}
-	gotData, _ := json.Marshal(parseJSONFile(t, path))
-	wantData, _ := json.Marshal(want)
-	if !bytes.Equal(gotData, wantData) {
-		t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+	testcases := map[string]string{
+		"missing key": `"cost_center_id": ""
+    },
+    "home"`,
+		"null value": `"cost_center_id": "",
+      "muse_token": null
+    },
+    "home"`,
+	}
+	for name, repl := range testcases {
+		t.Run(name, func(t *testing.T) {
+			before := strings.Replace(registerFixtureBefore, `"cost_center_id": "",
+      "muse_token": ""
+    },
+    "home"`, repl, 1)
+			if before == registerFixtureBefore {
+				t.Fatal("fixture edit did not apply")
+			}
+			path := filepath.Join(t.TempDir(), "credentials")
+			if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			captureStdout(func() { err = finishRegister(false, path) })
+			if err != nil {
+				t.Fatalf("expected exit 0, got %v", err)
+			}
+			gotData, _ := json.Marshal(parseJSONFile(t, path))
+			wantData, _ := json.Marshal(want)
+			if !bytes.Equal(gotData, wantData) {
+				t.Errorf("file\nwant %s\n got %s", wantData, gotData)
+			}
+		})
 	}
 }

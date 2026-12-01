@@ -184,8 +184,9 @@ func EnsureDefaultProfileAt(path string) error {
 	if _, ok := creds.Profiles["default"]; ok {
 		return nil
 	}
-	// DECISION: a file carrying fields outside the five-key profile schema is
-	// left alone, because saving it back through Credentials would drop them.
+	// DECISION: a file carrying fields outside the credentials schema (top
+	// level or in a profile) is left alone, because saving it back through
+	// Credentials would drop them.
 	if !keepsEveryField(path, creds) {
 		return nil
 	}
@@ -215,6 +216,11 @@ func keepsEveryField(path string, creds *Credentials) bool {
 
 // covers reports whether have holds every key of want with an equal value.
 func covers(have, want any) bool {
+	if want == nil {
+		// DECISION: a null on disk reads as an empty string and is written
+		// back as one; that is the same value to every reader of the file.
+		return true
+	}
 	w, ok := want.(map[string]any)
 	if !ok {
 		return reflect.DeepEqual(have, want)
