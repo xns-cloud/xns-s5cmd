@@ -29,7 +29,7 @@ mv "$BIN/xns-s5cmd" "$BIN/xns"
 - **XNS verbs** — `auth login`, `auth status`, `register`, `mcp install`:
   documented in this README ([Quick Start](#xns-quick-start),
   [Verb Reference](#xns-verb-reference)).
-- **Inherited S3 commands** — `cp`, `ls`, `mv`, `rm`, `sync`, `select`, and
+- **Inherited S3 commands** — `cp`, `ls`, `mv`, `rm`, `sync`, and
   more: see the [Inherited S3 Command Set](#inherited-s3-command-set-from-s5cmd-v230)
   section below.
 - **License** — MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
@@ -217,18 +217,15 @@ storage services and local filesystems.
 - List buckets and objects
 - Upload, download or delete objects
 - Move, copy or rename objects
-- Set Server Side Encryption using AWS Key Management Service (KMS)
+- Set Server Side Encryption (AES256) for uploaded objects
 - Set Access Control List (ACL) for objects/files on the upload, copy, move.
 - Print object contents to stdout
-- Select JSON records from objects using SQL expressions
 - Create or remove buckets
 - Summarize objects sizes, grouping by storage class
 - Wildcard support for all operations
 - Multiple arguments support for delete operation
 - Command file support to run commands in batches at very high execution speeds
 - Dry run support
-- [S3 Transfer Acceleration](https://docs.aws.amazon.com/AmazonS3/latest/dev/transfer-acceleration.html) support
-- Google Cloud Storage (and any other S3 API compatible service) support
 - Structured logging for querying command outputs
 - Shell auto-completion
 - S3 ListObjects API backward compatibility
@@ -367,11 +364,10 @@ requests to AWS. Credentials can be provided in a [variety of ways](https://docs
 
 While executing the commands, `s5cmd` detects the region according to the following order of priority:
 
-1. `--source-region` or `--destination-region` flags of `cp` command.
-2. `AWS_REGION` environment variable.
-3. Region section of AWS profile.
-4. Auto detection from bucket region (via `HeadBucket` API call).
-5. `us-east-1` as default region.
+1. `AWS_REGION` environment variable.
+2. Region section of AWS profile.
+3. Auto detection from bucket region (via `HeadBucket` API call).
+4. `us-east-1` as default region.
 
 ### Examples
 
@@ -441,9 +437,9 @@ $ tree
 
     s5cmd cp object.gz s3://bucket/
 
- by setting server side encryption (*aws kms*) of the file:
+ by setting server side encryption (*AES256*) of the file:
 
-    s5cmd cp -sse aws:kms -sse-kms-key-id <your-kms-key-id> object.gz s3://bucket/
+    s5cmd cp -sse AES256 object.gz s3://bucket/
 
  by setting Access Control List (*acl*) policy of the object:
 
@@ -528,23 +524,6 @@ If you wish, you can use multiple flags, like below. It will download objects th
 Using a combination of `--include` and `--exclude` also possible. The command below will only sync objects that end with `.log` or `.txt` but exclude those that start with `access_`. For example, `request.log`, and `license.txt` will be included, while `access_log.txt`, and `readme.md` are excluded.
 
     s5cmd sync --include "*.log" --exclude "access_*" --include "*.txt" 's3://bucket/logs/*' .
-#### Select JSON object content using SQL
-
-`s5cmd` supports the `SelectObjectContent` S3 operation, and will run your
-[SQL query](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-glacier-select-sql-reference.html)
-against objects matching normal wildcard syntax and emit matching JSON records via stdout. Records
-from multiple objects will be interleaved, and order of the records is not guaranteed (though it's
-likely that the records from a single object will arrive in-order, even if interleaved with other
-records).
-
-    $ s5cmd select --compression GZIP \
-      --query "SELECT s.timestamp, s.hostname FROM S3Object s WHERE s.ip_address LIKE '10.%' OR s.application='unprivileged'" \
-      s3://bucket-foo/object/2021/*
-    {"timestamp":"2021-07-08T18:24:06.665Z","hostname":"application.internal"}
-    {"timestamp":"2021-07-08T18:24:16.095Z","hostname":"api.github.com"}
-
-At the moment this operation _only_ supports JSON records selected with SQL. S3 calls this
-lines-type JSON, but it seems that it works even if the records aren't line-delineated. YMMV.
 
 #### Count objects and determine total size
 
@@ -729,30 +708,6 @@ The autocompletion is tested with following versions of the shells: \
 GNU ***bash***, version 5.1.16(1)-release (x86_64-apple-darwin21.1.0) \
 ***PowerShell*** 7.2.6
 
-### Google Cloud Storage support
-
-`s5cmd` supports S3 API compatible services, such as GCS, Minio or your favorite
-object storage.
-
-    s5cmd --endpoint-url https://storage.googleapis.com ls
-
-or an alternative with environment variable
-
-    S3_ENDPOINT_URL="https://storage.googleapis.com" s5cmd ls
-
-    # or
-
-    export S3_ENDPOINT_URL="https://storage.googleapis.com"
-    s5cmd ls
-
-all variants will return your GCS buckets.
-
-`s5cmd` reads `.aws/credentials` to access Google Cloud Storage. Populate the `aws_access_key_id` and `aws_secret_access_key` fields in `.aws/credentials` with an HMAC key created using this [procedure](https://cloud.google.com/storage/docs/authentication/managing-hmackeys#create).
-
-`s5cmd` will use virtual-host style bucket resolving for S3, S3 transfer
-acceleration and GCS. If a custom endpoint is provided, it'll fallback to
-path-style.
-
 ### Retry logic
 
 `s5cmd` uses an exponential backoff retry mechanism for transient or potential
@@ -853,7 +808,7 @@ ERROR "cp s3://somebucket/file.txt file.txt": object already exists
 ### numworkers
 
 `numworkers` is a global option that sets the size of the global worker pool. Default value of `numworkers` is [256](https://github.com/peak/s5cmd/blob/master/command/app.go#L18).
-Commands such as `cp`, `select` and `run`, which can benefit from parallelism use this worker pool to execute tasks. A task can be an upload, a download or anything in a [`run` file](https://github.com/peak/s5cmd/blob/master/command/app.go#L18).
+Commands such as `cp` and `run`, which can benefit from parallelism use this worker pool to execute tasks. A task can be an upload, a download or anything in a [`run` file](https://github.com/peak/s5cmd/blob/master/command/app.go#L18).
 
 For example, if you are uploading 100 files to an S3 bucket and the `--numworkers` is set to 10, then `s5cmd` will limit the number of files concurrently uploaded to 10.
 
