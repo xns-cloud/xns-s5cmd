@@ -127,10 +127,17 @@ func (r Run) Run(ctx context.Context) error {
 			continue
 		}
 
+		// the task runs in another goroutine after the loop has moved on
+		lineno := lineno
 		fn := func() error {
 			subcmd := fields[0]
 
 			cmd := AppCommand(subcmd)
+			if cmd == nil && subcmd == "select" {
+				err := fmt.Errorf("%q command (line: %v): %s", subcmd, lineno, selectRemovedSentence)
+				printError(commandFromContext(r.c), r.c.Command.Name, err)
+				return err
+			}
 			if cmd == nil {
 				err := fmt.Errorf("%q command (line: %v) not found", subcmd, lineno)
 				printError(commandFromContext(r.c), r.c.Command.Name, err)

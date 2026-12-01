@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -427,42 +428,6 @@ func TestPipeToS3WithArbitraryMetadata(t *testing.T) {
 	assert.Assert(t, ensureS3Object(s3client, bucket, filename, content, ensureArbitraryMetadata(metadata)))
 }
 
-// pipe --storage-class=GLACIER s3://bucket/object
-func TestUploadStdinToS3WithStorageClassGlacier(t *testing.T) {
-	t.Parallel()
-
-	// storage class GLACIER does not exist in GCS.
-	skipTestIfGCS(t, "storage class GLACIER does not exist in GCS.")
-
-	s3client, s5cmd := setup(t)
-
-	bucket := s3BucketFromTestName(t)
-	createBucket(t, s3client, bucket)
-
-	const (
-		// make sure that Put reads the file header, not the extension
-		filename             = "index.txt"
-		content              = "content"
-		expectedStorageClass = "GLACIER"
-	)
-
-	reader := bytes.NewBufferString(content)
-
-	dstpath := fmt.Sprintf("s3://%v/%v", bucket, filename)
-
-	cmd := s5cmd("pipe", "--storage-class=GLACIER", dstpath)
-	result := icmd.RunCmd(cmd, icmd.WithStdin(reader))
-
-	result.Assert(t, icmd.Success)
-
-	assertLines(t, result.Stdout(), map[int]compareFunc{
-		0: suffix(`pipe %v`, dstpath),
-	})
-
-	// assert S3
-	assert.Assert(t, ensureS3Object(s3client, bucket, filename, content, ensureStorageClass(expectedStorageClass)))
-}
-
 // pipe --content-disposition inline s3://bucket/object
 func TestUploadStdinToToS3WithAllMetadataFlags(t *testing.T) {
 	t.Parallel()
@@ -478,12 +443,10 @@ func TestUploadStdinToToS3WithAllMetadataFlags(t *testing.T) {
 		content            = `testfilecontent`
 		cacheControl       = "public, max-age=3600"
 		expires            = "2025-01-01T00:00:00Z"
-		storageClass       = "STANDARD_IA"
 		ContentType        = "text/html; charset=utf-8"
 		ContentDisposition = "inline"
 		ContentEncoding    = "utf-8"
-		EncryptionMethod   = "aws:kms"
-		EncryptionKeyID    = "1234abcd-12ab-34cd-56ef-1234567890ab"
+		EncryptionMethod   = "AES256"
 	)
 
 	// expected expires flag is the parsed version of the date in RFC3339 format
@@ -504,12 +467,10 @@ func TestUploadStdinToToS3WithAllMetadataFlags(t *testing.T) {
 	cmd := s5cmd("pipe",
 		"--cache-control", cacheControl,
 		"--expires", expires,
-		"--storage-class", storageClass,
 		"--content-type", ContentType,
 		"--content-disposition", ContentDisposition,
 		"--content-encoding", ContentEncoding,
 		"--sse", EncryptionMethod,
-		"--sse-kms-key-id", EncryptionKeyID,
 		dstpath,
 	)
 
@@ -521,11 +482,52 @@ func TestUploadStdinToToS3WithAllMetadataFlags(t *testing.T) {
 	assert.Assert(t, ensureS3Object(s3client, bucket, filename, content,
 		ensureExpires(expectedExpires),
 		ensureCacheControl(cacheControl),
-		ensureStorageClass(storageClass),
 		ensureContentType(ContentType),
 		ensureContentDisposition(ContentDisposition),
 		ensureContentEncoding(ContentEncoding),
 		ensureEncryptionMethod(EncryptionMethod),
-		ensureEncryptionKeyID(EncryptionKeyID),
 	))
+}
+
+// cp/pipe --sse with a value other than AES256
+func TestUploadWithSSEOtherThanAES256(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "pipe"} {
+		for _, value := range []string{"aws:kms", "aes256"} {
+			command, value := command, value
+			t.Run(command+" "+value, func(t *testing.T) {
+				t.Parallel()
+
+				s3client, s5cmd := setup(t)
+
+				bucket := s3BucketFromTestName(t)
+				createBucket(t, s3client, bucket)
+
+				workdir := fs.NewDir(t, "sse", fs.WithFile("f", "content"))
+				defer workdir.Remove()
+
+				dst := fmt.Sprintf("s3://%v/k", bucket)
+
+				var result *icmd.Result
+				var commandLine string
+				if command == "pipe" {
+					result = icmd.RunCmd(s5cmd("pipe", "--sse", value, dst), icmd.WithStdin(bytes.NewBufferString("content")))
+					commandLine = fmt.Sprintf("pipe --sse=%v %v", value, dst)
+				} else {
+					src := filepath.ToSlash(workdir.Join("f"))
+					result = icmd.RunCmd(s5cmd("cp", "--sse", value, src, dst))
+					commandLine = fmt.Sprintf("cp --sse=%v %v %v", value, src, dst)
+				}
+
+				result.Assert(t, icmd.Expected{ExitCode: 1})
+
+				assertLines(t, result.Stdout(), map[int]compareFunc{})
+				assertLines(t, result.Stderr(), map[int]compareFunc{
+					0: equals(`ERROR "%v": --sse accepts only AES256.`, commandLine),
+				})
+				assert.DeepEqual(t, bucketKeys(t, s3client, bucket), []string{})
+			})
+		}
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 )
 
 // ErrNoCredentials is returned when the credentials file does not exist.
@@ -163,6 +164,78 @@ func Upsert(path, name string, p Profile) error {
 	creds.Profiles[name] = p
 	creds.ActiveProfile = name
 	return SaveTo(path, creds)
+}
+
+// EnsureDefaultProfileAt makes sure the XNS credentials file at path has a
+// profile named default, without touching anything already there. An absent
+// file is created with an empty default profile, which becomes active. A
+// valid file without a default profile gets an empty one and keeps its active
+// profile. A file that already has a default profile, or that cannot be read
+// as XNS credentials, is not written at all and no error is returned.
+func EnsureDefaultProfileAt(path string) error {
+	creds, err := LoadFrom(path)
+	if errors.Is(err, ErrNoCredentials) {
+		return SaveTo(path, DefaultCredentials("", "", "", "", ""))
+	}
+	if err != nil {
+		return nil
+	}
+
+	if _, ok := creds.Profiles["default"]; ok {
+		return nil
+	}
+	// DECISION: a file carrying fields outside the credentials schema (top
+	// level or in a profile) is left alone, because saving it back through
+	// Credentials would drop them.
+	if !keepsEveryField(path, creds) {
+		return nil
+	}
+
+	creds.Profiles["default"] = Profile{}
+	return SaveTo(path, creds)
+}
+
+// keepsEveryField reports whether writing creds back would keep every field
+// of the file at path: each key on disk must come back with the same value.
+// Keys missing on disk are fine; they are written back as empty strings.
+func keepsEveryField(path string, creds *Credentials) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var onDisk, roundTrip any
+	if json.Unmarshal(data, &onDisk) != nil {
+		return false
+	}
+	out, err := json.Marshal(creds)
+	if err != nil || json.Unmarshal(out, &roundTrip) != nil {
+		return false
+	}
+	return covers(roundTrip, onDisk)
+}
+
+// covers reports whether have holds every key of want with an equal value.
+func covers(have, want any) bool {
+	if want == nil {
+		// DECISION: a null on disk reads as an empty string and is written
+		// back as one; that is the same value to every reader of the file.
+		return true
+	}
+	w, ok := want.(map[string]any)
+	if !ok {
+		return reflect.DeepEqual(have, want)
+	}
+	h, ok := have.(map[string]any)
+	if !ok {
+		return false
+	}
+	for k, wv := range w {
+		hv, present := h[k]
+		if !present || !covers(hv, wv) {
+			return false
+		}
+	}
+	return true
 }
 
 // ActiveProfile returns the active profile from the credentials.

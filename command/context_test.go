@@ -88,10 +88,6 @@ func TestGenerateCommand(t *testing.T) {
 			cmd:  "cp",
 			flags: []cli.Flag{
 				&cli.BoolFlag{
-					Name:  "force-glacier-transfer",
-					Value: true,
-				},
-				&cli.BoolFlag{
 					Name:  "raw",
 					Value: true,
 				},
@@ -118,7 +114,7 @@ func TestGenerateCommand(t *testing.T) {
 				mustNewURL(t, "s3://bucket/key1"),
 				mustNewURL(t, "s3://bucket/key2"),
 			},
-			expectedCommand: `cp --concurrency='6' --flatten='true' --force-glacier-transfer='true' --raw='true' "s3://bucket/key1" "s3://bucket/key2"`,
+			expectedCommand: `cp --concurrency='6' --flatten='true' --raw='true' "s3://bucket/key1" "s3://bucket/key2"`,
 		},
 		{
 			name: "string-slice-flag",

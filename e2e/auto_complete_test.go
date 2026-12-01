@@ -76,15 +76,6 @@ func TestCompletionFlag(t *testing.T) {
 			shell: "/bin/pwsh",
 		},
 		{
-			name:          "select complete empty string",
-			precedingArgs: []string{"select"},
-			arg:           "",
-			expected: map[int]compareFunc{
-				0: equals("s3://%s/", bucket),
-			},
-			shell: "/bin/pwsh",
-		},
-		{
 			name:          "cp complete bucket names in pwsh",
 			precedingArgs: []string{"cp"},
 			arg:           "s3://",
@@ -229,7 +220,7 @@ func TestCompletionFlag(t *testing.T) {
 		},
 		/*
 			Question marks and asterisk are thought to be wildcard (special charactes)
-			by the s5cmd so when they're given s5cmd's behaviour changes.
+			by the s5cmd so when they're given s5cmd's behavior changes.
 
 			When asterisk is given s5cmd also matches the keys with literal '*' as well as
 			all keys that match the URL'S regexp. So the completions with '*' accidentally include the

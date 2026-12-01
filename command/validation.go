@@ -2,17 +2,14 @@ package command
 
 import (
 	"fmt"
-	urlpkg "net/url"
 
 	"github.com/urfave/cli/v2"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
 	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
 )
 
 const (
-	versioningNotSupportedWarning = "versioning related features are not supported with the given endpoint %q"
-	allVersionsFlagName           = "all-versions"
-	versionIDFlagName             = "version-id"
+	allVersionsFlagName = "all-versions"
+	versionIDFlagName   = "version-id"
 )
 
 // checkVersinoningURLRemote checks if the versioning related flags are used with
@@ -31,27 +28,6 @@ func checkVersioningFlagCompatibility(ctx *cli.Context) error {
 	if ctx.Bool(allVersionsFlagName) && ctx.String(versionIDFlagName) != "" {
 		return fmt.Errorf("it is not allowed to combine %q and %q flags", allVersionsFlagName, versionIDFlagName)
 	}
-	return nil
-}
-
-// checkVersioningWithGoogleEndpoint checks if the versioning flags are used with
-// the Google Endpoint. Because the s3 versioning operations are not compatible with
-// GCS's versioning API.
-func checkVersioningWithGoogleEndpoint(ctx *cli.Context) error {
-	endpoint := ctx.String("endpoint-url")
-	if endpoint == "" {
-		return nil
-	}
-
-	u, err := urlpkg.Parse(endpoint)
-	if err != nil {
-		return err
-	}
-
-	if storage.IsGoogleEndpoint(*u) && (ctx.Bool(allVersionsFlagName) || ctx.String(versionIDFlagName) != "") {
-		return fmt.Errorf(versioningNotSupportedWarning, endpoint)
-	}
-
 	return nil
 }
 

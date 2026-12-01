@@ -18,10 +18,9 @@ import (
 	"time"
 )
 
-const (
-	// PollInterval is the cadence for email-verified polling (15s = ≤180/hr).
-	PollInterval = 15 * time.Second
-)
+// PollInterval is the cadence for email-verified polling (15s = ≤180/hr).
+// A variable so tests can poll faster; nothing else changes it.
+var PollInterval = 15 * time.Second
 
 // Client is an HTTP client for the E2 registration API.
 type Client struct {
@@ -60,7 +59,7 @@ type VerifiedState int
 const (
 	VerifiedTrue         VerifiedState = iota // {verified:true}
 	VerifiedPending                           // {verified:false, exists:true}
-	VerifiedUnrecognised                      // {verified:false, exists:false}
+	VerifiedUnrecognized                      // {verified:false, exists:false}
 )
 
 // Register calls POST /api/auth/register. Returns the response or an error.
@@ -114,18 +113,18 @@ func (c *Client) CheckEmailVerified(ctx context.Context, email string) (Verified
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return VerifiedUnrecognised, fmt.Errorf("building email-verified request: %w", err)
+		return VerifiedUnrecognized, fmt.Errorf("building email-verified request: %w", err)
 	}
 
 	resp, err := c.HTTPClient.Do(httpReq)
 	if err != nil {
-		return VerifiedUnrecognised, fmt.Errorf("calling email-verified endpoint: %w", err)
+		return VerifiedUnrecognized, fmt.Errorf("calling email-verified endpoint: %w", err)
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return VerifiedUnrecognised, fmt.Errorf("reading email-verified response: %w", err)
+		return VerifiedUnrecognized, fmt.Errorf("reading email-verified response: %w", err)
 	}
 
 	var result struct {
@@ -133,7 +132,7 @@ func (c *Client) CheckEmailVerified(ctx context.Context, email string) (Verified
 		Exists   bool `json:"exists"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
-		return VerifiedUnrecognised, fmt.Errorf("parsing email-verified response: %w", err)
+		return VerifiedUnrecognized, fmt.Errorf("parsing email-verified response: %w", err)
 	}
 
 	switch {
@@ -142,14 +141,14 @@ func (c *Client) CheckEmailVerified(ctx context.Context, email string) (Verified
 	case result.Exists:
 		return VerifiedPending, nil
 	default:
-		return VerifiedUnrecognised, nil
+		return VerifiedUnrecognized, nil
 	}
 }
 
 // PollEmailVerified polls GET /api/auth/email-verified every PollInterval until
-// verified or ctx is cancelled. The progress callback is called after each poll
+// verified or ctx is canceled. The progress callback is called after each poll
 // (including VerifiedPending). The done channel signals VerifiedTrue. Returns
-// VerifiedUnrecognised + error if the email is not found.
+// VerifiedUnrecognized + error if the email is not found.
 func (c *Client) PollEmailVerified(ctx context.Context, email string, onProgress func()) (VerifiedState, error) {
 	ticker := time.NewTicker(PollInterval)
 	defer ticker.Stop()
@@ -157,7 +156,7 @@ func (c *Client) PollEmailVerified(ctx context.Context, email string, onProgress
 	for {
 		select {
 		case <-ctx.Done():
-			return VerifiedPending, fmt.Errorf("polling cancelled: %w", ctx.Err())
+			return VerifiedPending, fmt.Errorf("polling canceled: %w", ctx.Err())
 		case <-ticker.C:
 			state, err := c.CheckEmailVerified(ctx, email)
 			if err != nil {
@@ -171,8 +170,8 @@ func (c *Client) PollEmailVerified(ctx context.Context, email string, onProgress
 					onProgress()
 				}
 				// continue polling
-			case VerifiedUnrecognised:
-				return VerifiedUnrecognised, nil
+			case VerifiedUnrecognized:
+				return VerifiedUnrecognized, nil
 			}
 		}
 	}

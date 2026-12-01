@@ -210,6 +210,82 @@ func TestAppUnknownCommand(t *testing.T) {
 	})
 }
 
+func TestAppSelectRemoved(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	cmd := s5cmd("select")
+	result := icmd.RunCmd(cmd)
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals(`ERROR "select": XNS storage does not support S3 Select.`),
+	})
+}
+
+func TestAppSelectRemovedEveryForm(t *testing.T) {
+	t.Parallel()
+
+	testcases := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "json with options and arguments",
+			args:     []string{"--json", "select", "csv", "--query", "x", "s3://b/k"},
+			expected: `{"command":"select","error":"XNS storage does not support S3 Select."}`,
+		},
+		{
+			name:     "help",
+			args:     []string{"select", "--help"},
+			expected: `ERROR "select": XNS storage does not support S3 Select.`,
+		},
+		{
+			name:     "help command",
+			args:     []string{"help", "select"},
+			expected: `ERROR "select": XNS storage does not support S3 Select.`,
+		},
+	}
+
+	for _, tc := range testcases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			counter := newRequestCounter(t)
+			_, s5cmd := setup(t, withEndpointURL(counter.URL))
+
+			result := icmd.RunCmd(s5cmd(tc.args...))
+
+			result.Assert(t, icmd.Expected{ExitCode: 1})
+
+			assertLines(t, result.Stdout(), map[int]compareFunc{})
+			assertLines(t, result.Stderr(), map[int]compareFunc{
+				0: equals(tc.expected),
+			})
+			assert.Equal(t, counter.count(), int64(0))
+		})
+	}
+}
+
+func TestAppHelpUnknownCommand(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	result := icmd.RunCmd(s5cmd("help", "nosuch"))
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals(`ERROR "nosuch": command not found`),
+	})
+}
+
 func TestAppHelp(t *testing.T) {
 	t.Parallel()
 
@@ -230,6 +306,67 @@ func TestAppHelp(t *testing.T) {
 	}
 }
 
+func TestAppHelpListsKeptCommandsAndOptions(t *testing.T) {
+	t.Parallel()
+
+	_, s5cmd := setup(t)
+
+	result := icmd.RunCmd(s5cmd("--help"))
+	result.Assert(t, icmd.Success)
+
+	// the command list runs from "COMMANDS:" to the next blank line; the
+	// built-in help command is the last entry
+	var listed []string
+	inCommands := false
+	for _, line := range strings.Split(result.Stdout(), "\n") {
+		if strings.TrimSpace(line) == "COMMANDS:" {
+			inCommands = true
+			continue
+		}
+		if !inCommands {
+			continue
+		}
+		if strings.TrimSpace(line) == "" {
+			break
+		}
+		name := strings.Fields(line)[0]
+		if name == "help," {
+			continue
+		}
+		listed = append(listed, name)
+	}
+
+	expectedCommands := []string{
+		"register", "auth", "mcp", "ls", "cp", "rm", "mv", "mb", "rb", "du",
+		"cat", "pipe", "run", "sync", "version", "bucket-version", "presign", "head",
+	}
+	assert.DeepEqual(t, listed, expectedCommands)
+
+	removedOptions := []string{
+		"--request-payer", "--storage-class", "--sse-kms-key-id",
+		"--force-glacier-transfer", "--ignore-glacier-warnings",
+		"--source-region", "--destination-region",
+	}
+
+	const sseUsage = "--sse value server-side encryption for uploaded objects; the only value is AES256"
+
+	helps := map[string]string{"": result.Stdout()}
+	for _, command := range []string{"cp", "pipe"} {
+		result := icmd.RunCmd(s5cmd(command, "--help"))
+		result.Assert(t, icmd.Success)
+		helps[command] = result.Stdout()
+
+		collapsed := strings.Join(strings.Fields(result.Stdout()), " ")
+		assert.Assert(t, strings.Contains(collapsed, sseUsage), "%v --help has no line %q", command, sseUsage)
+	}
+
+	for command, help := range helps {
+		for _, option := range removedOptions {
+			assert.Assert(t, !strings.Contains(help, option), "%q help names removed option %v", command, option)
+		}
+	}
+}
+
 func TestUsageError(t *testing.T) {
 	t.Parallel()
 
@@ -245,6 +382,24 @@ func TestUsageError(t *testing.T) {
 		0: equals("Incorrect Usage: flag provided but not defined: -recursive"),
 		1: equals("See 'xns --help' for usage"),
 	})
+}
+
+func TestAppRemovedGlobalOptionIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	counter := newRequestCounter(t)
+	_, s5cmd := setup(t, withEndpointURL(counter.URL))
+
+	result := icmd.RunCmd(s5cmd("--request-payer", "requester", "ls"))
+
+	result.Assert(t, icmd.Expected{ExitCode: 1})
+
+	assertLines(t, result.Stdout(), map[int]compareFunc{})
+	assertLines(t, result.Stderr(), map[int]compareFunc{
+		0: equals("Incorrect Usage: flag provided but not defined: -request-payer"),
+		1: equals("See 'xns --help' for usage"),
+	})
+	assert.Equal(t, counter.count(), int64(0))
 }
 
 func TestInvalidLoglevel(t *testing.T) {

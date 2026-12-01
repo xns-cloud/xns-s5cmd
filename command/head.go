@@ -198,9 +198,5 @@ func validateHeadCommand(c *cli.Context) error {
 		return err
 	}
 
-	if err := checkVersioningWithGoogleEndpoint(c); err != nil {
-		return err
-	}
-
 	return nil
 }

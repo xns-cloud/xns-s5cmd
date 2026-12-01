@@ -10,7 +10,8 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
-	urlpkg "net/url"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,18 +315,6 @@ func isEndpointFromEnv() bool {
 		os.Getenv(s5cmdTestIKnowWhatImDoingEnv) == "1"
 }
 
-// skip the test if testing with google endpoint.
-func skipTestIfGCS(t *testing.T, format string) {
-	endpoint, err := urlpkg.Parse(os.Getenv(s5cmdTestEndpointEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if storage.IsGoogleEndpoint(*endpoint) {
-		t.Skip(format)
-	}
-}
-
 func s5cmd(workdir, endpoint string) func(args ...string) icmd.Cmd {
 	return func(args ...string) icmd.Cmd {
 		endpoint := []string{"--endpoint-url", endpoint}
@@ -447,28 +437,7 @@ func createBucket(t *testing.T, client *s3.S3, bucket string) {
 		// cleanup if bucket exists.
 		_, err := client.HeadBucket(&s3.HeadBucketInput{Bucket: aws.String(bucket)})
 		if err == nil {
-
-			listInput := s3.ListObjectsInput{
-				Bucket: aws.String(bucket),
-			}
-
 			//remove objects first.
-			// delete each object individually if using GCS.
-			if isGoogleEndpointFromEnv(t) {
-				err = client.ListObjectsPages(&listInput, func(p *s3.ListObjectsOutput, lastPage bool) bool {
-					for _, c := range p.Contents {
-						client.DeleteObject(&s3.DeleteObjectInput{
-							Bucket: aws.String(bucket),
-							Key:    c.Key,
-						})
-					}
-					return !lastPage
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-
 			chunkSize := deleteObjectsMax
 
 			var keys []*s3.ObjectIdentifier
@@ -546,14 +515,6 @@ func createBucket(t *testing.T, client *s3.S3, bucket string) {
 
 }
 
-func isGoogleEndpointFromEnv(t *testing.T) bool {
-	endpoint, err := urlpkg.Parse(os.Getenv(s5cmdTestEndpointEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return storage.IsGoogleEndpoint(*endpoint)
-}
-
 func setBucketVersioning(t *testing.T, s3client *s3.S3, bucket string, versioning string) {
 	t.Helper()
 	_, err := s3client.PutBucketVersioning(&s3.PutBucketVersioningInput{
@@ -577,7 +538,6 @@ type ensureOpts struct {
 	contentDisposition *string
 	contentEncoding    *string
 	encryptionMethod   *string
-	encryptionKeyID    *string
 	metadata           map[string]*string
 }
 
@@ -624,11 +584,6 @@ func ensureEncryptionMethod(encryptionMethod string) ensureOption {
 	}
 }
 
-func ensureEncryptionKeyID(encryptionKeyID string) ensureOption {
-	return func(opts *ensureOpts) {
-		opts.encryptionKeyID = &encryptionKeyID
-	}
-}
 func ensureArbitraryMetadata(metadata map[string]*string) ensureOption {
 	return func(opts *ensureOpts) {
 		opts.metadata = metadata
@@ -718,12 +673,6 @@ func ensureS3Object(
 	if opts.encryptionMethod != nil {
 		if diff := cmp.Diff(opts.encryptionMethod, output.ServerSideEncryption); diff != "" {
 			return fmt.Errorf("encryption-method of %v/%v: (-want +got):\n%v", bucket, key, diff)
-		}
-	}
-
-	if opts.encryptionKeyID != nil {
-		if diff := cmp.Diff(opts.encryptionKeyID, output.SSEKMSKeyId); diff != "" {
-			return fmt.Errorf("encryption-key-id of %v/%v: (-want +got):\n%v", bucket, key, diff)
 		}
 	}
 
@@ -1206,4 +1155,44 @@ func indexSlice(slice []string, target string, fn func(str, target string) bool)
 		}
 	}
 	return -1
+}
+
+// requestCounter is an endpoint that answers every request with 500 and
+// counts them, for tests that assert a command sends no request at all.
+type requestCounter struct {
+	requests int64
+	URL      string
+}
+
+func newRequestCounter(t *testing.T) *requestCounter {
+	t.Helper()
+
+	rc := &requestCounter{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt64(&rc.requests, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	rc.URL = srv.URL
+	return rc
+}
+
+func (rc *requestCounter) count() int64 {
+	return atomic.LoadInt64(&rc.requests)
+}
+
+// bucketKeys returns the keys of every object in the bucket.
+func bucketKeys(t *testing.T, client *s3.S3, bucket string) []string {
+	t.Helper()
+
+	output, err := client.ListObjectsV2(&s3.ListObjectsV2Input{Bucket: aws.String(bucket)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys := []string{}
+	for _, object := range output.Contents {
+		keys = append(keys, aws.StringValue(object.Key))
+	}
+	return keys
 }

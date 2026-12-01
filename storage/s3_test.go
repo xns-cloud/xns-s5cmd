@@ -52,14 +52,14 @@ func TestNewSessionPathStyle(t *testing.T) {
 			expectPathStyle: false,
 		},
 		{
-			name:            "expect_virtual_host_style_for_transfer_accel",
-			endpoint:        urlpkg.URL{Scheme: "https", Host: transferAccelEndpoint},
-			expectPathStyle: false,
+			name:            "expect_path_style_for_transfer_accel_host",
+			endpoint:        urlpkg.URL{Scheme: "https", Host: "s3-accelerate.amazonaws.com"},
+			expectPathStyle: true,
 		},
 		{
-			name:            "expect_virtual_host_style_for_google_cloud_storage",
-			endpoint:        urlpkg.URL{Scheme: "https", Host: gcsEndpoint},
-			expectPathStyle: false,
+			name:            "expect_path_style_for_google_cloud_storage_host",
+			endpoint:        urlpkg.URL{Scheme: "https", Host: "storage.googleapis.com"},
+			expectPathStyle: true,
 		},
 		{
 			name:            "expect_path_style_for_localhost",
@@ -90,6 +90,15 @@ func TestNewSessionPathStyle(t *testing.T) {
 			got := aws.BoolValue(sess.Config.S3ForcePathStyle)
 			if got != tc.expectPathStyle {
 				t.Fatalf("expected: %v, got: %v", tc.expectPathStyle, got)
+			}
+
+			if aws.BoolValue(sess.Config.S3UseAccelerate) {
+				t.Fatalf("expected transfer acceleration to be unset")
+			}
+
+			gotEndpoint := aws.StringValue(sess.Config.Endpoint)
+			if gotEndpoint != tc.endpoint.String() {
+				t.Fatalf("expected endpoint: %q, got: %q", tc.endpoint.String(), gotEndpoint)
 			}
 		})
 	}
@@ -652,35 +661,21 @@ func TestS3RetryOnNoSuchUpload(t *testing.T) {
 
 func TestS3CopyEncryptionRequest(t *testing.T) {
 	testcases := []struct {
-		name     string
-		sse      string
-		sseKeyID string
-		acl      string
+		name string
+		sse  string
+		acl  string
 
-		expectedSSE      string
-		expectedSSEKeyID string
-		expectedACL      string
+		expectedSSE string
+		expectedACL string
 	}{
 		{
 			name: "no encryption/no acl, by default",
 		},
 		{
-			name: "aws:kms encryption with server side generated keys",
-			sse:  "aws:kms",
+			name: "AES256 encryption is not sent on copy",
+			sse:  "AES256",
 
-			expectedSSE: "aws:kms",
-		},
-		{
-			name:     "aws:kms encryption with user provided key",
-			sse:      "aws:kms",
-			sseKeyID: "sdkjn12SDdci#@#EFRFERTqW/ke",
-
-			expectedSSE:      "aws:kms",
-			expectedSSEKeyID: "sdkjn12SDdci#@#EFRFERTqW/ke",
-		},
-		{
-			name:     "provide key without encryption flag, shall be ignored",
-			sseKeyID: "1234567890",
+			expectedSSE: "",
 		},
 		{
 			name:        "acl flag with a value",
@@ -711,13 +706,9 @@ func TestS3CopyEncryptionRequest(t *testing.T) {
 
 				params := r.Params
 				sse := valueAtPath(params, "ServerSideEncryption")
-				key := valueAtPath(params, "SSEKMSKeyId")
 
 				if !(sse == nil && tc.expectedSSE == "") {
 					assert.Equal(t, sse, tc.expectedSSE)
-				}
-				if !(key == nil && tc.expectedSSEKeyID == "") {
-					assert.Equal(t, key, tc.expectedSSEKeyID)
 				}
 
 				aclVal := valueAtPath(r.Params, "ACL")
@@ -743,7 +734,6 @@ func TestS3CopyEncryptionRequest(t *testing.T) {
 
 			metadata := Metadata{}
 			metadata.EncryptionMethod = tc.sse
-			metadata.EncryptionKeyID = tc.sseKeyID
 			metadata.ACL = tc.acl
 
 			err = mockS3.Copy(context.Background(), u, u, metadata)
@@ -756,34 +746,20 @@ func TestS3CopyEncryptionRequest(t *testing.T) {
 
 func TestS3PutEncryptionRequest(t *testing.T) {
 	testcases := []struct {
-		name     string
-		sse      string
-		sseKeyID string
-		acl      string
+		name string
+		sse  string
+		acl  string
 
-		expectedSSE      string
-		expectedSSEKeyID string
-		expectedACL      string
+		expectedSSE string
+		expectedACL string
 	}{
 		{
 			name: "no encryption, no acl flag",
 		},
 		{
-			name:        "aws:kms encryption with server side generated keys",
-			sse:         "aws:kms",
-			expectedSSE: "aws:kms",
-		},
-		{
-			name:     "aws:kms encryption with user provided key",
-			sse:      "aws:kms",
-			sseKeyID: "sdkjn12SDdci#@#EFRFERTqW/ke",
-
-			expectedSSE:      "aws:kms",
-			expectedSSEKeyID: "sdkjn12SDdci#@#EFRFERTqW/ke",
-		},
-		{
-			name:     "provide key without encryption flag, shall be ignored",
-			sseKeyID: "1234567890",
+			name:        "AES256 encryption",
+			sse:         "AES256",
+			expectedSSE: "AES256",
 		},
 		{
 			name:        "acl flag with a value",
@@ -813,13 +789,9 @@ func TestS3PutEncryptionRequest(t *testing.T) {
 
 				params := r.Params
 				sse := valueAtPath(params, "ServerSideEncryption")
-				key := valueAtPath(params, "SSEKMSKeyId")
 
 				if !(sse == nil && tc.expectedSSE == "") {
 					assert.Equal(t, sse, tc.expectedSSE)
-				}
-				if !(key == nil && tc.expectedSSEKeyID == "") {
-					assert.Equal(t, key, tc.expectedSSEKeyID)
 				}
 
 				aclVal := valueAtPath(r.Params, "ACL")
@@ -836,7 +808,6 @@ func TestS3PutEncryptionRequest(t *testing.T) {
 
 			metadata := Metadata{}
 			metadata.EncryptionMethod = tc.sse
-			metadata.EncryptionKeyID = tc.sseKeyID
 			metadata.ACL = tc.acl
 
 			err = mockS3.Put(context.Background(), bytes.NewReader([]byte("")), u, metadata, 1, 5242880)
@@ -963,35 +934,24 @@ func TestSessionRegionDetection(t *testing.T) {
 	testcases := []struct {
 		name           string
 		bucket         string
-		optsRegion     string
 		envRegion      string
 		expectedRegion string
 	}{
 		{
-			name:           "RegionWithSourceRegionParameter",
-			bucket:         "bucket",
-			optsRegion:     "ap-east-1",
-			envRegion:      "ca-central-1",
-			expectedRegion: "ap-east-1",
-		},
-		{
 			name:           "RegionWithEnvironmentVariable",
 			bucket:         "bucket",
-			optsRegion:     "",
 			envRegion:      "ca-central-1",
 			expectedRegion: "ca-central-1",
 		},
 		{
 			name:           "RegionWithBucketRegion",
 			bucket:         "bucket",
-			optsRegion:     "",
 			envRegion:      "",
 			expectedRegion: bucketRegion,
 		},
 		{
 			name:           "DefaultRegion",
 			bucket:         "",
-			optsRegion:     "",
 			envRegion:      "",
 			expectedRegion: "us-east-1",
 		},
@@ -1018,10 +978,6 @@ func TestSessionRegionDetection(t *testing.T) {
 				// credentials to the session. NoSignRequest could be used
 				// for anonymous credentials.
 				NoSignRequest: true,
-			}
-
-			if tc.optsRegion != "" {
-				opts.region = tc.optsRegion
 			}
 
 			if tc.envRegion != "" {

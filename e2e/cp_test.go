@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go/aws"
+	"github.com/aws/aws-sdk-go/service/s3"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/fs"
 	"gotest.tools/v3/icmd"
@@ -735,12 +736,10 @@ func TestCopySingleFileToS3WithAllMetadataFlags(t *testing.T) {
 		content            = `testfilecontent`
 		cacheControl       = "public, max-age=3600"
 		expires            = "2025-01-01T00:00:00Z"
-		storageClass       = "STANDARD_IA"
 		ContentType        = "text/html; charset=utf-8"
 		ContentDisposition = "inline"
 		ContentEncoding    = "utf-8"
-		EncryptionMethod   = "aws:kms"
-		EncryptionKeyID    = "1234abcd-12ab-34cd-56ef-1234567890ab"
+		EncryptionMethod   = "AES256"
 	)
 
 	// expected expires flag is the parsed version of the date in RFC3339 format
@@ -761,12 +760,10 @@ func TestCopySingleFileToS3WithAllMetadataFlags(t *testing.T) {
 	cmd := s5cmd("cp",
 		"--cache-control", cacheControl,
 		"--expires", expires,
-		"--storage-class", storageClass,
 		"--content-type", ContentType,
 		"--content-disposition", ContentDisposition,
 		"--content-encoding", ContentEncoding,
 		"--sse", EncryptionMethod,
-		"--sse-kms-key-id", EncryptionKeyID,
 		srcpath, dstpath,
 	)
 
@@ -780,14 +777,164 @@ func TestCopySingleFileToS3WithAllMetadataFlags(t *testing.T) {
 	assert.Assert(t, ensureS3Object(s3client, bucket, filename, content,
 		ensureExpires(expectedExpires),
 		ensureCacheControl(cacheControl),
-		ensureStorageClass(storageClass),
 		ensureContentType(ContentType),
 		ensureContentDisposition(ContentDisposition),
 		ensureContentEncoding(ContentEncoding),
 		ensureEncryptionMethod(EncryptionMethod),
-		ensureEncryptionKeyID(EncryptionKeyID),
 	))
 
+}
+
+// cp/mv/sync/pipe with an option that no longer exists
+func TestRemovedTransferOptionsAreUnknown(t *testing.T) {
+	t.Parallel()
+
+	// each removed option, with the value it takes (empty for a switch)
+	removedOptions := map[string][]struct {
+		name  string
+		value string
+	}{
+		"cp":   nil,
+		"mv":   nil,
+		"sync": nil,
+		"pipe": {{"storage-class", "STANDARD"}, {"sse-kms-key-id", "key"}},
+	}
+	copyOptions := []struct {
+		name  string
+		value string
+	}{
+		{"storage-class", "STANDARD"},
+		{"sse-kms-key-id", "key"},
+		{"force-glacier-transfer", ""},
+		{"ignore-glacier-warnings", ""},
+		{"source-region", "us-west-2"},
+		{"destination-region", "us-west-2"},
+	}
+	removedOptions["cp"] = copyOptions
+	removedOptions["mv"] = copyOptions
+	removedOptions["sync"] = copyOptions
+
+	for command, options := range removedOptions {
+		for _, option := range options {
+			command, option := command, option
+			t.Run(command+" "+option.name, func(t *testing.T) {
+				t.Parallel()
+
+				s3client, s5cmd := setup(t)
+
+				bucket := s3BucketFromTestName(t)
+				createBucket(t, s3client, bucket)
+
+				workdir := fs.NewDir(t, "removed", fs.WithFile("file.txt", "content"))
+				defer workdir.Remove()
+
+				args := []string{command, "--" + option.name}
+				if option.value != "" {
+					args = append(args, option.value)
+				}
+
+				var result *icmd.Result
+				switch command {
+				case "pipe":
+					args = append(args, fmt.Sprintf("s3://%v/file.txt", bucket))
+					result = icmd.RunCmd(s5cmd(args...), icmd.WithStdin(strings.NewReader("content")))
+				case "sync":
+					args = append(args, filepath.ToSlash(workdir.Path())+"/", fmt.Sprintf("s3://%v/", bucket))
+					result = icmd.RunCmd(s5cmd(args...))
+				default:
+					args = append(args, filepath.ToSlash(workdir.Join("file.txt")), fmt.Sprintf("s3://%v/", bucket))
+					result = icmd.RunCmd(s5cmd(args...))
+				}
+
+				result.Assert(t, icmd.Expected{ExitCode: 1})
+
+				assertLines(t, result.Stdout(), map[int]compareFunc{
+					0: equals("Incorrect Usage: flag provided but not defined: -%v", option.name),
+					1: equals(""),
+					2: equals("Name:"),
+					3: prefix(" %v - ", command),
+				}, strictLineCheck(false))
+
+				objects, err := s3client.ListObjectsV2(&s3.ListObjectsV2Input{Bucket: aws.String(bucket)})
+				assert.NilError(t, err)
+				assert.Equal(t, len(objects.Contents), 0)
+			})
+		}
+	}
+}
+
+// cp "s3://bucket/*" dir/ and sync "s3://bucket/*" dir/ with a GLACIER object
+func TestCopyAndSyncDownloadGlacierObjects(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "sync"} {
+		command := command
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
+			s3client, s5cmd := setup(t)
+
+			bucket := s3BucketFromTestName(t)
+			createBucket(t, s3client, bucket)
+
+			putFile(t, s3client, bucket, "standard.txt", "standard content")
+			putFile(t, s3client, bucket, "glacier.txt", "glacier content", putStorageClass("GLACIER"))
+
+			workdir := fs.NewDir(t, "download")
+			defer workdir.Remove()
+
+			dst := filepath.ToSlash(workdir.Path()) + "/"
+			result := icmd.RunCmd(s5cmd(command, fmt.Sprintf("s3://%v/*", bucket), dst))
+
+			result.Assert(t, icmd.Success)
+
+			assertLines(t, result.Stdout(), map[int]compareFunc{
+				0: equals(`cp s3://%v/glacier.txt %vglacier.txt`, bucket, dst),
+				1: equals(`cp s3://%v/standard.txt %vstandard.txt`, bucket, dst),
+			}, sortInput(true))
+			assertLines(t, result.Stderr(), map[int]compareFunc{})
+
+			expected := fs.Expected(t,
+				fs.WithFile("glacier.txt", "glacier content"),
+				fs.WithFile("standard.txt", "standard content"),
+			)
+			assert.Assert(t, fs.Equal(workdir.Path(), expected))
+		})
+	}
+}
+
+// cp --sse AES256 file s3://bucket/key and pipe --sse AES256 s3://bucket/key
+func TestUploadWithSSEAES256(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "pipe"} {
+		command := command
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
+			s3client, s5cmd := setup(t)
+
+			bucket := s3BucketFromTestName(t)
+			createBucket(t, s3client, bucket)
+
+			workdir := fs.NewDir(t, "sse", fs.WithFile("file.txt", "content"))
+			defer workdir.Remove()
+
+			dst := fmt.Sprintf("s3://%v/key", bucket)
+
+			var result *icmd.Result
+			if command == "pipe" {
+				result = icmd.RunCmd(s5cmd("pipe", "--sse", "AES256", dst), icmd.WithStdin(strings.NewReader("content")))
+			} else {
+				src := filepath.ToSlash(workdir.Join("file.txt"))
+				result = icmd.RunCmd(s5cmd("cp", "--sse", "AES256", src, dst))
+			}
+
+			result.Assert(t, icmd.Success)
+
+			assert.Assert(t, ensureS3Object(s3client, bucket, "key", "content", ensureEncryptionMethod("AES256")))
+		})
+	}
 }
 
 // cp dir/file s3://bucket/ --metadata key1=val1 --metadata key2=val2 ...
@@ -1138,49 +1285,6 @@ func TestCopyDirBackslashedToS3(t *testing.T) {
 	assert.Assert(t, ensureS3Object(s3client, bucket, "readme.md", `¯\_(ツ)_/¯`))
 	assert.Assert(t, ensureS3Object(s3client, bucket, "t\\est/filetest.txt", "try reaching me on windows :-)"))
 
-}
-
-// cp --storage-class=GLACIER file s3://bucket/
-func TestCopySingleFileToS3WithStorageClassGlacier(t *testing.T) {
-	t.Parallel()
-
-	// storage class GLACIER does not exist in GCS.
-	skipTestIfGCS(t, "storage class GLACIER does not exist in GCS.")
-
-	s3client, s5cmd := setup(t)
-
-	bucket := s3BucketFromTestName(t)
-	createBucket(t, s3client, bucket)
-
-	const (
-		// make sure that Put reads the file header, not the extension
-		filename             = "index.txt"
-		content              = "content"
-		expectedStorageClass = "GLACIER"
-	)
-
-	workdir := fs.NewDir(t, bucket, fs.WithFile(filename, content))
-	defer workdir.Remove()
-
-	srcpath := workdir.Join(filename)
-	dstpath := fmt.Sprintf("s3://%v/", bucket)
-
-	srcpath = filepath.ToSlash(srcpath)
-	cmd := s5cmd("cp", "--storage-class=GLACIER", srcpath, dstpath)
-	result := icmd.RunCmd(cmd)
-
-	result.Assert(t, icmd.Success)
-
-	assertLines(t, result.Stdout(), map[int]compareFunc{
-		0: suffix(`cp %v %v%v`, srcpath, dstpath, filename),
-	})
-
-	// assert local filesystem
-	expected := fs.Expected(t, fs.WithFile(filename, content))
-	assert.Assert(t, fs.Equal(workdir.Path(), expected))
-
-	// assert S3
-	assert.Assert(t, ensureS3Object(s3client, bucket, filename, content, ensureStorageClass(expectedStorageClass)))
 }
 
 // cp --flatten dir/ s3://bucket/
@@ -2106,11 +2210,6 @@ func TestCopySingleS3ObjectIntoAnotherBucketWithPrefix(t *testing.T) {
 func TestCopyAllObjectsIntoAnotherBucketIncludingSpecialCharacter(t *testing.T) {
 	t.Parallel()
 
-	// This test fails with GCS as it accepts percent encoding
-	// for `X-Amz-Copy-Source` and does not respect `+` as `space character`.
-	// skip it as it is not planned to write a workaround for GCS.
-	skipTestIfGCS(t, "GCS does not respect `+` as `space character` in `X-Amz-Copy-Source`")
-
 	srcbucket := s3BucketFromTestNameWithPrefix(t, "src")
 	dstbucket := s3BucketFromTestNameWithPrefix(t, "dst")
 
@@ -2555,7 +2654,7 @@ func TestCopyS3ToLocalWithSameFilenameDontOverrideIfS3ObjectIsOlder(t *testing.T
 	putFile(t, s3client, bucket, filename, content+"\n")
 
 	// file on the fs is newer than the file on s3. expect an 'dont override'
-	// behaviour.
+	// behavior.
 	now := time.Now().UTC()
 	timestamp := fs.WithTimestamps(
 		now.Add(time.Minute), // access time

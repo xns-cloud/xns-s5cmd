@@ -20,6 +20,10 @@ const (
 	defaultRetryCount  = 10
 
 	appName = "xns"
+
+	// selectRemovedSentence is printed for every form of the removed select
+	// command, directly or as a line of a run file.
+	selectRemovedSentence = "XNS storage does not support S3 Select."
 )
 
 var app = &cli.App{
@@ -78,10 +82,6 @@ var app = &cli.App{
 		&cli.BoolFlag{
 			Name:  "use-list-objects-v1",
 			Usage: "use ListObjectsV1 API for services that don't support ListObjectsV2",
-		},
-		&cli.StringFlag{
-			Name:  "request-payer",
-			Usage: "who pays for request (access requester pays buckets)",
 		},
 		&cli.StringFlag{
 			Name:  "profile",
@@ -179,11 +179,18 @@ var app = &cli.App{
 			Command: command,
 			Err:     "command not found",
 		}
+		if command == "select" {
+			msg.Err = selectRemovedSentence
+		}
 		log.Error(msg)
 
 		// After callback is not called if app exists with cli.Exit.
 		parallel.Close()
 		log.Close()
+		// The help command (`xns help <name>`) returns normally after this
+		// call, which would run After and close the logger a second time.
+		// Exit here so every not-found path ends once, with exit code 1.
+		cli.OsExiter(1)
 	},
 	OnUsageError: func(c *cli.Context, err error, isSubcommand bool) error {
 		if err != nil {
@@ -309,7 +316,6 @@ func NewStorageOpts(c *cli.Context) storage.Options {
 		MaxRetries:             c.Int("retry-count"),
 		NoSignRequest:          c.Bool("no-sign-request"),
 		NoVerifySSL:            c.Bool("no-verify-ssl"),
-		RequestPayer:           c.String("request-payer"),
 		UseListObjectsV1:       c.Bool("use-list-objects-v1"),
 		Profile:                c.String("profile"),
 		CredentialFile:         c.String("credentials-file"),
@@ -329,7 +335,6 @@ func Commands() []*cli.Command {
 		NewMoveCommand(),
 		NewMakeBucketCommand(),
 		NewRemoveBucketCommand(),
-		NewSelectCommand(),
 		NewSizeCommand(),
 		NewCatCommand(),
 		NewPipeCommand(),

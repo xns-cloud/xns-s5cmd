@@ -43,9 +43,6 @@ Examples:
 	6. List all objects in a bucket but exclude the ones with prefix abc
 		 > xns {{.HelpName}} --exclude "abc*" "s3://bucket/*"
 
-	7. List all object in a requester pays bucket
-		 > xns --request-payer=requester {{.HelpName}} "s3://bucket/*"
-
 	8. List all versions of an object in the bucket
 		 > xns {{.HelpName}} --all-versions s3://bucket/object
 
@@ -330,10 +327,6 @@ func validateLSCommand(c *cli.Context) error {
 	}
 
 	if err := checkVersinoningURLRemote(srcurl); err != nil {
-		return err
-	}
-
-	if err := checkVersioningWithGoogleEndpoint(c); err != nil {
 		return err
 	}
 

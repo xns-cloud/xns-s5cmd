@@ -11,6 +11,11 @@ import (
 	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
 )
 
+// registerDoneMessage is printed once the account is created.
+const registerDoneMessage = "Account created. No keys were saved. To get keys, open your Relayer dashboard, " +
+	"go to Identity & Access, Users, Create User, then run: " +
+	"xns auth login --endpoint <your Relayer address> --access-key <your access key>"
+
 // registerResult is the --json output shape for xns register.
 type registerResult struct {
 	Success bool   `json:"success"`
@@ -101,29 +106,33 @@ func runRegister(c *cli.Context) error {
 
 	switch state {
 	case register.VerifiedTrue:
-		// AC-4: write credentials and report success.
-		// SF-1: Endpoint here is the Console URL, not the S3 endpoint.
-		// Leave S3 endpoint blank — user must run `xns auth login` to configure it.
-		creds := credentials.DefaultCredentials(
-			"", "", "", "", "",
-		)
-		if saveErr := credentials.Save(creds); saveErr != nil {
-			return emitRegisterResult(printJSON, false, "", fmt.Sprintf("writing credentials: %v", saveErr))
+		path, err := credentials.DefaultFilePath()
+		if err != nil {
+			return emitRegisterResult(printJSON, false, "", fmt.Sprintf("writing credentials: %v", err))
 		}
-		return emitRegisterResult(printJSON, true,
-			"Account ready. Credentials written to ~/.xns/credentials.", "")
+		return finishRegister(printJSON, path)
 
 	case register.VerifiedPending:
 		// Should not reach here (only returned on cancellation).
 		return emitRegisterResult(printJSON, false, "", "verification polling interrupted")
 
-	case register.VerifiedUnrecognised:
-		// AC-4: exit non-zero naming the email as unrecognised.
-		msg := fmt.Sprintf("email %q is not recognised — check for a typo (this is not a pending verification)", email)
+	case register.VerifiedUnrecognized:
+		// Exit non-zero naming the email as unrecognized.
+		msg := fmt.Sprintf("email %q is not recognized — check for a typo (this is not a pending verification)", email)
 		return emitRegisterResult(printJSON, false, "", msg)
 	}
 
 	return nil
+}
+
+// finishRegister makes sure the credentials file at path has a default
+// profile once the email is confirmed, and reports the result. It saves no
+// keys and never changes a profile that is already there.
+func finishRegister(printJSON bool, path string) error {
+	if err := credentials.EnsureDefaultProfileAt(path); err != nil {
+		return emitRegisterResult(printJSON, false, "", fmt.Sprintf("writing credentials: %v", err))
+	}
+	return emitRegisterResult(printJSON, true, registerDoneMessage, "")
 }
 
 func emitRegisterResult(printJSON bool, success bool, message, errMsg string) error {
