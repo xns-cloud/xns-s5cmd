@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `--sse` accepts only `AES256`, and is refused on a copy from one bucket to
+  another.
+
+### Removed
+
+- The `select` command; running it now says XNS storage does not support S3
+  Select.
+- `--storage-class`, `--sse-kms-key-id`, `--force-glacier-transfer`,
+  `--ignore-glacier-warnings`, `--source-region` and `--destination-region`
+  from `cp`, `mv` and `sync`; `--storage-class` and `--sse-kms-key-id` from
+  `pipe`; the global `--request-payer`.
+
+### Fixed
+
+- `xns register` no longer replaces saved keys; it adds an empty `default`
+  profile only when none exists.
+- `xns help` naming a command that does not exist now exits 1 instead of
+  crashing.
+
 ## [v0.2.0] - 2026-10-09
 
 ### Changed
