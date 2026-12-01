@@ -903,6 +903,40 @@ func TestCopyAndSyncDownloadGlacierObjects(t *testing.T) {
 	}
 }
 
+// cp --sse AES256 file s3://bucket/key and pipe --sse AES256 s3://bucket/key
+func TestUploadWithSSEAES256(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "pipe"} {
+		command := command
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
+			s3client, s5cmd := setup(t)
+
+			bucket := s3BucketFromTestName(t)
+			createBucket(t, s3client, bucket)
+
+			workdir := fs.NewDir(t, "sse", fs.WithFile("file.txt", "content"))
+			defer workdir.Remove()
+
+			dst := fmt.Sprintf("s3://%v/key", bucket)
+
+			var result *icmd.Result
+			if command == "pipe" {
+				result = icmd.RunCmd(s5cmd("pipe", "--sse", "AES256", dst), icmd.WithStdin(strings.NewReader("content")))
+			} else {
+				src := filepath.ToSlash(workdir.Join("file.txt"))
+				result = icmd.RunCmd(s5cmd("cp", "--sse", "AES256", src, dst))
+			}
+
+			result.Assert(t, icmd.Success)
+
+			assert.Assert(t, ensureS3Object(s3client, bucket, "key", "content", ensureEncryptionMethod("AES256")))
+		})
+	}
+}
+
 // cp dir/file s3://bucket/ --metadata key1=val1 --metadata key2=val2 ...
 func TestCopySingleFileToS3WithArbitraryMetadata(t *testing.T) {
 	t.Parallel()

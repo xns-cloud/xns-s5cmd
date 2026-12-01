@@ -143,7 +143,7 @@ func NewSharedFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:  "sse",
-			Usage: "perform server side encryption of the data at its destination, e.g. aws:kms",
+			Usage: "server-side encryption for uploaded objects; the only value is AES256",
 		},
 		&cli.StringFlag{
 			Name:  "acl",
@@ -953,6 +953,10 @@ func validateCopyCommand(c *cli.Context) error {
 		return err
 	}
 
+	if err := validateSSE(c, srcurl, dsturl); err != nil {
+		return err
+	}
+
 	switch {
 	case srcurl.Type == dsturl.Type:
 		return validateCopy(srcurl, dsturl)
@@ -961,6 +965,26 @@ func validateCopyCommand(c *cli.Context) error {
 	default:
 		return nil
 	}
+}
+
+// validateSSE checks the --sse value, which may only be AES256, and refuses
+// it on a copy from one bucket to another, where the storage does not apply
+// it. srcurl is nil for pipe, which only uploads.
+func validateSSE(c *cli.Context, srcurl, dsturl *url.URL) error {
+	sse := c.String("sse")
+	if sse == "" {
+		return nil
+	}
+
+	if sse != "AES256" {
+		return errors.New("--sse accepts only AES256.")
+	}
+
+	if srcurl != nil && srcurl.IsRemote() && dsturl.IsRemote() {
+		return errors.New("--sse cannot be used when copying from one bucket to another.")
+	}
+
+	return nil
 }
 
 func validateCopy(srcurl, dsturl *url.URL) error {

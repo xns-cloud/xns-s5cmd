@@ -1180,3 +1180,19 @@ func newRequestCounter(t *testing.T) *requestCounter {
 func (rc *requestCounter) count() int64 {
 	return atomic.LoadInt64(&rc.requests)
 }
+
+// bucketKeys returns the keys of every object in the bucket.
+func bucketKeys(t *testing.T, client *s3.S3, bucket string) []string {
+	t.Helper()
+
+	output, err := client.ListObjectsV2(&s3.ListObjectsV2Input{Bucket: aws.String(bucket)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys := []string{}
+	for _, object := range output.Contents {
+		keys = append(keys, aws.StringValue(object.Key))
+	}
+	return keys
+}

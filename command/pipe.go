@@ -57,7 +57,7 @@ func NewPipeCommandFlags() []cli.Flag {
 		},
 		&cli.StringFlag{
 			Name:  "sse",
-			Usage: "perform server side encryption of the data at its destination, e.g. aws:kms",
+			Usage: "server-side encryption for uploaded objects; the only value is AES256",
 		},
 		&cli.StringFlag{
 			Name:  "acl",
@@ -295,6 +295,10 @@ func validatePipeCommand(c *cli.Context) error {
 	// wildcard destination can not be used with pipe
 	if dsturl.IsWildcard() {
 		return fmt.Errorf("target %q can not contain glob characters", dst)
+	}
+
+	if err := validateSSE(c, nil, dsturl); err != nil {
+		return err
 	}
 
 	return nil

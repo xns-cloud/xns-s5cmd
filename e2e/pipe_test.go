@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -486,4 +487,47 @@ func TestUploadStdinToToS3WithAllMetadataFlags(t *testing.T) {
 		ensureContentEncoding(ContentEncoding),
 		ensureEncryptionMethod(EncryptionMethod),
 	))
+}
+
+// cp/pipe --sse with a value other than AES256
+func TestUploadWithSSEOtherThanAES256(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "pipe"} {
+		for _, value := range []string{"aws:kms", "aes256"} {
+			command, value := command, value
+			t.Run(command+" "+value, func(t *testing.T) {
+				t.Parallel()
+
+				s3client, s5cmd := setup(t)
+
+				bucket := s3BucketFromTestName(t)
+				createBucket(t, s3client, bucket)
+
+				workdir := fs.NewDir(t, "sse", fs.WithFile("f", "content"))
+				defer workdir.Remove()
+
+				dst := fmt.Sprintf("s3://%v/k", bucket)
+
+				var result *icmd.Result
+				var commandLine string
+				if command == "pipe" {
+					result = icmd.RunCmd(s5cmd("pipe", "--sse", value, dst), icmd.WithStdin(bytes.NewBufferString("content")))
+					commandLine = fmt.Sprintf("pipe --sse=%v %v", value, dst)
+				} else {
+					src := filepath.ToSlash(workdir.Join("f"))
+					result = icmd.RunCmd(s5cmd("cp", "--sse", value, src, dst))
+					commandLine = fmt.Sprintf("cp --sse=%v %v %v", value, src, dst)
+				}
+
+				result.Assert(t, icmd.Expected{ExitCode: 1})
+
+				assertLines(t, result.Stdout(), map[int]compareFunc{})
+				assertLines(t, result.Stderr(), map[int]compareFunc{
+					0: equals(`ERROR "%v": --sse accepts only AES256.`, commandLine),
+				})
+				assert.DeepEqual(t, bucketKeys(t, s3client, bucket), []string{})
+			})
+		}
+	}
 }

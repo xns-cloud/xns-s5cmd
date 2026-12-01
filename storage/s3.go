@@ -498,11 +498,6 @@ func (s *S3) Copy(ctx context.Context, from, to *url.URL, metadata Metadata) err
 		input.Expires = aws.Time(t)
 	}
 
-	sseEncryption := metadata.EncryptionMethod
-	if sseEncryption != "" {
-		input.ServerSideEncryption = aws.String(sseEncryption)
-	}
-
 	contentEncoding := metadata.ContentEncoding
 	if contentEncoding != "" {
 		input.ContentEncoding = aws.String(contentEncoding)

@@ -2748,3 +2748,87 @@ func TestSyncS3ObjectsIntoAnotherBucketWithIncludeFilters(t *testing.T) {
 		assertError(t, err, errS3NoSuchKey)
 	}
 }
+
+// cp/mv/sync --sse AES256 with both source and destination remote
+func TestCopyBetweenBucketsWithSSE(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"cp", "mv", "sync"} {
+		command := command
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
+			s3client, s5cmd := setup(t)
+
+			srcbucket := s3BucketFromTestName(t)
+			dstbucket := s3BucketFromTestNameWithPrefix(t, "dst")
+			createBucket(t, s3client, srcbucket)
+			createBucket(t, s3client, dstbucket)
+
+			putFile(t, s3client, srcbucket, "k", "content")
+
+			src := fmt.Sprintf("s3://%v/k", srcbucket)
+			dst := fmt.Sprintf("s3://%v/k", dstbucket)
+			if command == "sync" {
+				src = fmt.Sprintf("s3://%v/*", srcbucket)
+				dst = fmt.Sprintf("s3://%v/", dstbucket)
+			}
+
+			result := icmd.RunCmd(s5cmd(command, "--sse", "AES256", src, dst))
+
+			result.Assert(t, icmd.Expected{ExitCode: 1})
+
+			assertLines(t, result.Stdout(), map[int]compareFunc{})
+			assertLines(t, result.Stderr(), map[int]compareFunc{
+				0: equals(`ERROR "%v --sse=AES256 %v %v": --sse cannot be used when copying from one bucket to another.`, command, src, dst),
+			})
+
+			assert.Assert(t, ensureS3Object(s3client, srcbucket, "k", "content"))
+			assert.DeepEqual(t, bucketKeys(t, s3client, dstbucket), []string{})
+		})
+	}
+}
+
+// cp --sse AES256 s3://bucket/key dir/ and sync --sse AES256 dir/ s3://bucket/
+func TestSSEWithOneLocalEnd(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cp download", func(t *testing.T) {
+		t.Parallel()
+
+		s3client, s5cmd := setup(t)
+
+		bucket := s3BucketFromTestName(t)
+		createBucket(t, s3client, bucket)
+		putFile(t, s3client, bucket, "k", "content")
+
+		workdir := fs.NewDir(t, "out")
+		defer workdir.Remove()
+
+		dst := filepath.ToSlash(workdir.Path()) + "/"
+		result := icmd.RunCmd(s5cmd("cp", "--sse", "AES256", fmt.Sprintf("s3://%v/k", bucket), dst))
+
+		result.Assert(t, icmd.Success)
+
+		assert.Assert(t, fs.Equal(workdir.Path(), fs.Expected(t, fs.WithFile("k", "content"))))
+	})
+
+	t.Run("sync upload", func(t *testing.T) {
+		t.Parallel()
+
+		s3client, s5cmd := setup(t)
+
+		bucket := s3BucketFromTestName(t)
+		createBucket(t, s3client, bucket)
+
+		workdir := fs.NewDir(t, "dir", fs.WithFile("k", "content"))
+		defer workdir.Remove()
+
+		src := filepath.ToSlash(workdir.Path()) + "/"
+		result := icmd.RunCmd(s5cmd("sync", "--sse", "AES256", src, fmt.Sprintf("s3://%v/", bucket)))
+
+		result.Assert(t, icmd.Success)
+
+		assert.Assert(t, ensureS3Object(s3client, bucket, "k", "content", ensureEncryptionMethod("AES256")))
+	})
+}

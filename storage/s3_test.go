@@ -672,10 +672,10 @@ func TestS3CopyEncryptionRequest(t *testing.T) {
 			name: "no encryption/no acl, by default",
 		},
 		{
-			name: "AES256 encryption",
+			name: "AES256 encryption is not sent on copy",
 			sse:  "AES256",
 
-			expectedSSE: "AES256",
+			expectedSSE: "",
 		},
 		{
 			name:        "acl flag with a value",
