@@ -80,31 +80,31 @@ Examples:
 	11. Copy files in an S3 prefix to another S3 prefix if not found on target
 		 > xns {{.HelpName}} -n -s -u "s3://bucket/source-prefix/*" s3://bucket/target-prefix/
 
-	15. Upload a file to S3 bucket with public read s3 acl
+	12. Upload a file to S3 bucket with public read s3 acl
 		 > xns {{.HelpName}} --acl "public-read" myfile.gz s3://bucket/
 
-	16. Upload a file to S3 bucket with expires header
+	13. Upload a file to S3 bucket with expires header
 		 > xns {{.HelpName}} --expires "2024-10-01T20:30:00Z" myfile.gz s3://bucket/
 
-	17. Upload a file to S3 bucket with cache-control header
+	14. Upload a file to S3 bucket with cache-control header
 		 > xns {{.HelpName}} --cache-control "public, max-age=345600" myfile.gz s3://bucket/
 
-	18. Copy all files to S3 bucket but exclude the ones with txt and gz extension
+	15. Copy all files to S3 bucket but exclude the ones with txt and gz extension
 		 > xns {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
 
-	19. Copy all files from S3 bucket to another S3 bucket but exclude the ones starts with log
+	16. Copy all files from S3 bucket to another S3 bucket but exclude the ones starts with log
 		 > xns {{.HelpName}} --exclude "log*" "s3://bucket/*" s3://destbucket
 
-	20. Copy all files from S3 bucket to another S3 bucket but only the ones starts with log
+	17. Copy all files from S3 bucket to another S3 bucket but only the ones starts with log
 		 > xns {{.HelpName}} --include "log*" "s3://bucket/*" s3://destbucket
 
-	22. Upload a file to S3 with a content-type and content-encoding header
+	18. Upload a file to S3 with a content-type and content-encoding header
 		 > xns --content-type "text/css" --content-encoding "br" myfile.css.br s3://bucket/
 
-	23. Download the specific version of a remote object to working directory
+	19. Download the specific version of a remote object to working directory
 		 > xns {{.HelpName}} --version-id VERSION_ID s3://bucket/prefix/object .
 
-	24. Pass arbitrary metadata to the object during upload or copy
+	20. Pass arbitrary metadata to the object during upload or copy
 		 > xns {{.HelpName}} --metadata "camera=Nixon D750" --metadata "imageSize=6032x4032" flowers.png s3://bucket/prefix/flowers.png
 `
 
