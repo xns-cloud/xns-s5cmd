@@ -61,10 +61,10 @@ Examples:
 	08. Sync local folder to S3 bucket with server-side encryption of the uploaded objects
 		 > xns {{.HelpName}} --sse AES256 folder/ s3://bucket/
 
-	09. Sync all files to S3 bucket but exclude the ones with txt and gz extension
+	10. Sync all files to S3 bucket but exclude the ones with txt and gz extension
 		 > xns {{.HelpName}} --exclude "*.txt" --exclude "*.gz" dir/ s3://bucket
 
-	10. Sync all files to S3 bucket but include the only ones with txt and gz extension
+	11. Sync all files to S3 bucket but include the only ones with txt and gz extension
 		 > xns {{.HelpName}} --include "*.txt" --include "*.gz" dir/ s3://bucket
 `
 

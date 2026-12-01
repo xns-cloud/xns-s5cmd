@@ -43,16 +43,16 @@ Examples:
 	6. List all objects in a bucket but exclude the ones with prefix abc
 		 > xns {{.HelpName}} --exclude "abc*" "s3://bucket/*"
 
-	7. List all versions of an object in the bucket
+	8. List all versions of an object in the bucket
 		 > xns {{.HelpName}} --all-versions s3://bucket/object
 
-	8. List all versions of all objects that starts with a prefix in the bucket
+	9. List all versions of all objects that starts with a prefix in the bucket
 		 > xns {{.HelpName}} --all-versions "s3://bucket/prefix*"
 
-	9. List all versions of all objects in the bucket
+	10. List all versions of all objects in the bucket
 		 > xns {{.HelpName}} --all-versions "s3://bucket/*"
 
-	10. List all files with their fullpaths
+	11. List all files with their fullpaths
 		 > xns {{.HelpName}} --show-fullpath "s3://bucket/*"
 
 `
