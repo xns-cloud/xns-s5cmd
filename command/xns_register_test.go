@@ -584,6 +584,53 @@ func TestRegisterPasswordMismatch(t *testing.T) {
 	}
 }
 
+func TestRegisterPasswordEmptyRepeat(t *testing.T) {
+	clearSecretEnv(t)
+	useTerminal(t, true, entry{text: "Pw-2"}, entry{text: ""})
+
+	res, sc := runSignUp(t)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if res.errOut != "Password: \nRepeat password: \n"+passwordSentence+"\n" {
+		t.Errorf("stderr = %q, want the password sentence", res.errOut)
+	}
+	if n := sc.requests.Load(); n != 0 {
+		t.Errorf("Console got %d requests, want 0", n)
+	}
+}
+
+func TestRegisterPasswordCtrlCAtRepeat(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "Pw-2"})
+	ft.block = make(chan struct{})
+	ft.blockAfter = 1
+	t.Cleanup(func() { close(ft.block) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	sc := newSignUpConsole(t, cancel)
+	overrideHomeAuth(t, t.TempDir())
+	go func() {
+		<-ft.readStarted
+		<-ft.readStarted
+		cancel()
+	}()
+
+	res := runXNS(t, ctx, "register", "--endpoint", sc.URL, "--email", "a@example.com")
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if !strings.HasSuffix(res.errOut, "\n") || strings.Contains(res.errOut, passwordSentence) {
+		t.Errorf("stderr = %q, want the prompts ended by a newline and no sentence", res.errOut)
+	}
+	if n := sc.requests.Load(); n != 0 {
+		t.Errorf("Console got %d requests, want 0", n)
+	}
+}
+
 func TestRegisterPasswordNothingGivenSendsNothing(t *testing.T) {
 	t.Run("auth login token", func(t *testing.T) {
 		clearSecretEnv(t)
