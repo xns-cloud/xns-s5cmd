@@ -122,8 +122,19 @@ func TestNodePreflightV24(t *testing.T) {
 	}
 }
 
-// TestNodePreflightRefused: an absent node, or one older than 24, is refused
-// with the one sentence naming Node.js 24.
+// TestNodePreflightV100: a three-digit major version passes the check, so the
+// major is compared as a number, not as text.
+func TestNodePreflightV100(t *testing.T) {
+	stubNode(t, "v100.0.0")
+
+	if err := CheckNodeVersion(); err != nil {
+		t.Errorf("expected nil for node v100.0.0, got: %v", err)
+	}
+}
+
+// TestNodePreflightRefused: an absent node, one older than 24, or one whose
+// version output cannot be read is refused with the one sentence naming
+// Node.js 24.
 func TestNodePreflightRefused(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -131,6 +142,9 @@ func TestNodePreflightRefused(t *testing.T) {
 	}{
 		{"v23", func(t *testing.T) { stubNode(t, "v23.11.0") }},
 		{"v20", func(t *testing.T) { stubNode(t, "v20.11.0") }},
+		{"v9", func(t *testing.T) { stubNode(t, "v9.1.0") }},
+		{"garbage", func(t *testing.T) { stubNode(t, "not-a-version") }},
+		{"empty", func(t *testing.T) { stubNode(t, "") }},
 		{"absent", func(t *testing.T) { t.Setenv("PATH", t.TempDir()) }},
 	}
 	for _, tc := range cases {
