@@ -23,7 +23,8 @@
 - The first line of `xns --help` now says `xns` is the command-line tool for
   XNS storage.
 - `xns version` on a build made without release flags (such as `go install`)
-  shows the module version and commit instead of `v0.0.0-dev`.
+  shows the module version instead of `v0.0.0`, and the commit when it was
+  built from a git checkout.
 
 ### Deprecated
 
