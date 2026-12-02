@@ -136,6 +136,17 @@ func runAuthLogin(c *cli.Context) error {
 	// The key route is chosen by --access-key being given at all; an empty
 	// value is refused here and never falls through to the token route.
 	keyRoute := c.IsSet("access-key") || c.IsSet("access-key-id")
+	// DECISION: the other route's -stdin switch is refused, like an old
+	// option (stderr in plain and --json mode, exit 1), before any read,
+	// prompt or request, so a switch is never silently ignored.
+	if keyRoute && c.Bool("muse-token-stdin") {
+		fmt.Fprintln(os.Stderr, "--muse-token-stdin is used only without --access-key.")
+		return cli.Exit("", 1)
+	}
+	if !keyRoute && c.Bool("secret-key-stdin") {
+		fmt.Fprintln(os.Stderr, "--secret-key-stdin is used only with --access-key.")
+		return cli.Exit("", 1)
+	}
 	accessKey := c.String("access-key")
 	if keyRoute && accessKey == "" {
 		return emitAuthResult(printJSON, false, "--access-key is empty.")

@@ -1220,6 +1220,44 @@ func TestAuthLoginOldOptionsRefused(t *testing.T) {
 	}
 }
 
+func TestAuthLoginOtherRouteSwitchRefused(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"muse-token-stdin with access key", []string{"auth", "login", "--access-key", "AK1", "--muse-token-stdin"},
+			"--muse-token-stdin is used only without --access-key."},
+		{"json muse-token-stdin with access key", []string{"--json", "auth", "login", "--access-key", "AK1", "--muse-token-stdin"},
+			"--muse-token-stdin is used only without --access-key."},
+		{"secret-key-stdin without access key", []string{"auth", "login", "--secret-key-stdin"},
+			"--secret-key-stdin is used only with --access-key."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			secretOnStdin(t, "tok-or-key\n")
+			t.Setenv("AWS_SECRET_ACCESS_KEY", "SK-env")
+			t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+			fd := newFakeDashboard(t)
+			path := filepath.Join(t.TempDir(), "c.json")
+			args := append(tc.args, "--endpoint", fd.URL, "--credentials-file", path)
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" || res.out != "" {
+				t.Errorf("stderr = %q, stdout = %q, want %q on stderr only", res.errOut, res.out, tc.sentence)
+			}
+			assertNoFile(t, path)
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
 func TestAuthLoginOldOptionBeforeNewWay(t *testing.T) {
 	cases := []struct {
 		name     string
