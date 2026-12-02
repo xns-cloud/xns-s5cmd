@@ -554,6 +554,31 @@ func TestSaveToWarnsWhenAccessCannotBeLimited(t *testing.T) {
 	}
 }
 
+func TestSaveToLimitsFileBeforeKeysAreWritten(t *testing.T) {
+	orig := Protect
+	t.Cleanup(func() { Protect = orig })
+	var sizes []int64
+	Protect = func(p string) error {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Errorf("Protect was handed %q, which does not exist: %v", p, err)
+			sizes = append(sizes, -1)
+			return orig(p)
+		}
+		sizes = append(sizes, info.Size())
+		return orig(p)
+	}
+
+	path := filepath.Join(t.TempDir(), "creds.json")
+	creds := DefaultCredentials("http://relayer.example.com:9000", "AK", "SK", "", "")
+	if _, err := SaveTo(path, creds); err != nil {
+		t.Fatalf("SaveTo: %v", err)
+	}
+	if len(sizes) != 1 || sizes[0] != 0 {
+		t.Fatalf("Protect saw file sizes %v, want one call on an empty file", sizes)
+	}
+}
+
 func TestSaveToOntoDirectoryIsAnError(t *testing.T) {
 	path := t.TempDir()
 
