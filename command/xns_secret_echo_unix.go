@@ -2,7 +2,11 @@
 
 package command
 
-import "golang.org/x/sys/unix"
+import (
+	"os"
+
+	"golang.org/x/sys/unix"
+)
 
 // echoOff turns off echo on the terminal fd and leaves line editing and
 // signals (Ctrl-C) on, with CR read as the line end, so a plain read of fd
@@ -19,3 +23,7 @@ func echoOff(fd int) error {
 	termios.Iflag |= unix.ICRNL
 	return unix.IoctlSetTermios(fd, ioctlWriteTermios, termios)
 }
+
+// quitSignals are caught while a prompt waits, so Ctrl-\ ends the entry
+// like Ctrl-C and the terminal is restored instead of left without echo.
+var quitSignals = []os.Signal{unix.SIGQUIT}

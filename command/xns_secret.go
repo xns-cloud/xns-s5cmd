@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"unicode/utf8"
 
@@ -269,6 +270,12 @@ func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 	if ctx.Err() != nil {
 		return "", errPromptCanceled
 	}
+	var quit chan os.Signal
+	if len(quitSignals) > 0 {
+		quit = make(chan os.Signal, 1)
+		signal.Notify(quit, quitSignals...)
+		defer signal.Stop(quit)
+	}
 	out := promptOut()
 	state, err := termGetState()
 	if err != nil {
@@ -297,6 +304,12 @@ func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 
 	select {
 	case <-ctx.Done():
+		termRestore(state) //nolint:errcheck
+		fmt.Fprintln(out)
+		return "", errPromptCanceled
+	case <-quit:
+		// DECISION: Ctrl-\ at the prompt ends it like Ctrl-C (a nil channel
+		// never fires where there is no quit key).
 		termRestore(state) //nolint:errcheck
 		fmt.Fprintln(out)
 		return "", errPromptCanceled

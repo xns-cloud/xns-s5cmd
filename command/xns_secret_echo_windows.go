@@ -2,7 +2,11 @@
 
 package command
 
-import "golang.org/x/sys/windows"
+import (
+	"os"
+
+	"golang.org/x/sys/windows"
+)
 
 // echoOff turns off echo on the console input handle fd and leaves line
 // input and Ctrl-C processing on, so a plain read of fd returns one line not
@@ -16,3 +20,6 @@ func echoOff(fd int) error {
 	mode |= windows.ENABLE_LINE_INPUT | windows.ENABLE_PROCESSED_INPUT
 	return windows.SetConsoleMode(windows.Handle(fd), mode)
 }
+
+// quitSignals: no quit key to catch on this platform.
+var quitSignals []os.Signal
