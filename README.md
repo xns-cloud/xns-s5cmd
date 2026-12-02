@@ -65,16 +65,32 @@ unsigned for now: clear the quarantine flag with
 
 ## XNS Quick Start
 
-### 1. Configure credentials (Branch B — operator S3 keys)
+### 1. Configure credentials
 
-Obtain S3 IAM keys from the s3gateway admin API (same workflow as `aws configure`):
+Get an access key and secret key from your Relayer dashboard: open
+Identity & Access, then Users, then Create User. Sign in with the access key;
+the secret key is asked for without echo:
 
 ```bash
 xns auth login \
   --endpoint http://relayer.example.com:9000 \
-  --access-key XNSAK1A2B3C4D5E6F7G8 \
-  --secret-key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+  --access-key AKEXAMPLE
 ```
+
+In a script, pipe the secret key in with `--secret-key-stdin` (the first line
+is read), from a file or from a variable:
+
+```bash
+xns auth login --endpoint http://relayer.example.com:9000 --access-key AKEXAMPLE --secret-key-stdin < secret.txt
+printf '%s\n' "$SECRET" | xns auth login --endpoint http://relayer.example.com:9000 --access-key AKEXAMPLE --secret-key-stdin
+```
+
+Without `--secret-key-stdin`, `auth login` reads `AWS_SECRET_ACCESS_KEY` when
+it is set and not empty, without asking. Storage commands use
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` and skip the saved
+profile (and its endpoint) when `AWS_ACCESS_KEY_ID` is set, unless
+`--profile` or `--credentials-file` is given; unset it to use what
+`auth login` saved.
 
 An explicit port always wins. If you omit it, the default is scheme-aware:
 a bare hostname or `http://` URL gets `:9000` (the gateway's plain-HTTP S3
@@ -102,7 +118,7 @@ Every S3 verb and every XNS verb supports `--json`:
 
 ```bash
 xns --json ls s3://my-bucket/ | jq '.key'
-xns --json auth login --endpoint ... --access-key ... --secret-key ... | jq '.success'
+xns --json auth login --endpoint ... --access-key ... --secret-key-stdin < secret.txt | jq '.success'
 ```
 
 ### 4. Install Claude Desktop MCP in one command
@@ -133,22 +149,24 @@ Requires Node.js 20+. Use `--print-config` to preview without writing.
 xns register \
   --endpoint https://console.xns.tech \
   --email you@example.com \
-  --password yourpassword \
   --first-name Alice \
   --last-name Example
 ```
 
-Registers via E2 API, announces the email-verification step, polls every 15s,
-and writes `~/.xns/credentials` on confirmation.
+The password is asked for twice without echo. In a script, pipe it in with
+`--password-stdin` or set `XNS_PASSWORD`. Registers the account, announces the
+email-verification step and polls every 15s; once the email is confirmed, the
+done message prints the next step: get keys from your Relayer dashboard and
+run `xns auth login`.
 
 ## XNS Verb Reference
 
 | Verb | Flags | Description |
 |------|-------|-------------|
-| `xns auth login` | `--endpoint`, `--access-key`, `--secret-key`, `--profile`, `--credentials-file` | Write S3 IAM keys to `~/.xns/credentials` (or the given file/profile) |
+| `xns auth login` | `--endpoint`, `--access-key`, `--secret-key-stdin`, `--muse-token-stdin`, `--profile`, `--credentials-file` | Write S3 IAM keys to `~/.xns/credentials` (or the given file/profile) |
 | `xns auth status` | `--profile`, `--credentials-file` | Show current IAM identity and configured endpoint hostname |
 | `xns auth whoami` | `--profile`, `--credentials-file` | Alias for `auth status` |
-| `xns register` | `--endpoint`, `--email`, `--password`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
+| `xns register` | `--endpoint`, `--email`, `--password-stdin`, `--first-name`, `--last-name` | Create XNS account + poll for email verification |
 | `xns mcp install` | `--print-config` | Write `npx @xns-cloud/relayer-mcp@latest` Claude Desktop config |
 
 All verbs support `--json` for machine-readable output.

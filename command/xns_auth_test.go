@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestAuthLoginTokGuard(t *testing.T) {
 
 	// We directly test checkEndpointReachable is NOT called (tok_ check comes first).
 	err := emitAuthResult(false, false,
-		"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys — obtain S3 keys from the s3gateway admin API")
+		"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys")
 	// emitAuthResult with success=false returns cli.Exit("",1) which is a non-nil error
 	if err == nil {
 		t.Error("expected non-nil error for failed auth result")
@@ -213,11 +214,12 @@ func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
 
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
+	secretOnStdin(t, "secretkey\n")
 
 	args := []string{"xns", "--json", "auth", "login",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 
 	out := captureStdout(func() {
 		Main(context.Background(), args) //nolint:errcheck
@@ -246,13 +248,14 @@ func TestAuthLoginJSONFlagSubcommandPosition(t *testing.T) {
 
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
+	secretOnStdin(t, "secretkey\n")
 
 	// Build a fresh app instance to avoid the global log.Close() issue.
 	testApp := buildTestApp()
 	args := []string{"xns", "auth", "login", "--json",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 
 	out := captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
@@ -553,13 +556,14 @@ func TestAuthLoginProfileFlag(t *testing.T) {
 
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
+	secretOnStdin(t, "secretkey\n")
 
 	testApp := buildTestApp()
 	args := []string{"xns", "auth", "login", "--json",
 		"--profile", "relayer",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 	captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
 	})
@@ -587,12 +591,13 @@ func TestAuthLoginGlobalProfileFlag(t *testing.T) {
 
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
+	secretOnStdin(t, "secretkey\n")
 
 	testApp := buildTestApp()
 	args := []string{"xns", "--profile", "relayer", "auth", "login", "--json",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 	captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
 	})
@@ -618,12 +623,13 @@ func TestAuthLoginCredentialsFileFlag(t *testing.T) {
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
 	custom := filepath.Join(dir, "custom-creds.json")
+	secretOnStdin(t, "secretkey\n")
 
 	testApp := buildTestApp()
 	args := []string{"xns", "--credentials-file", custom, "auth", "login", "--json",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 	out := captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
 	})
@@ -659,6 +665,7 @@ func TestAuthLoginRefusesINIFile(t *testing.T) {
 	if err := os.WriteFile(iniPath, []byte(ini), 0600); err != nil {
 		t.Fatal(err)
 	}
+	secretOnStdin(t, "secretkey\n")
 
 	testApp := buildTestApp()
 	old := cli.OsExiter
@@ -667,7 +674,7 @@ func TestAuthLoginRefusesINIFile(t *testing.T) {
 	args := []string{"xns", "--credentials-file", iniPath, "auth", "login", "--json",
 		"--endpoint", srv.URL,
 		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
-		"--secret-key", "secretkey"}
+		"--secret-key-stdin"}
 	out := captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
 	})
@@ -895,14 +902,16 @@ func TestAuthLoginWarnsWhenFileCannotBeLimited(t *testing.T) {
 	routes := []struct {
 		name   string
 		args   []string
+		stdin  string
 		secret string
 	}{
-		{"key route", []string{"--endpoint", keyServer.URL, "--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key", "secretkey"}, "secretkey"}, // gitleaks:allow test placeholder
-		{"token route", []string{"--endpoint", tokenServer.URL, "--muse-token", "eyJtest"}, "tokenroutesecret"},
+		{"key route", []string{"--endpoint", keyServer.URL, "--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key-stdin"}, "secretkey\n", "secretkey"}, // gitleaks:allow test placeholder
+		{"token route", []string{"--endpoint", tokenServer.URL, "--muse-token-stdin"}, "eyJtest\n", "tokenroutesecret"},
 	}
 	for _, route := range routes {
 		for _, printJSON := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s json=%v", route.name, printJSON), func(t *testing.T) {
+				secretOnStdin(t, route.stdin)
 				home := t.TempDir()
 				overrideHomeAuth(t, home)
 				path := filepath.Join(home, ".xns", "credentials")
@@ -959,9 +968,10 @@ func TestAuthLoginOntoDirectoryFails(t *testing.T) {
 	defer srv.Close()
 	overrideHomeAuth(t, t.TempDir())
 	dir := t.TempDir()
+	secretOnStdin(t, "secretkey\n")
 
 	args := []string{"xns", "auth", "login", "--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key", "secretkey", // gitleaks:allow test placeholder
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key-stdin", // gitleaks:allow test placeholder
 		"--credentials-file", dir}
 	var out string
 	captureStderr(func() {
@@ -972,5 +982,621 @@ func TestAuthLoginOntoDirectoryFails(t *testing.T) {
 	}
 	if strings.Contains(out, "Credentials written") {
 		t.Errorf("stdout claims success: %q", out)
+	}
+}
+
+// secretOnStdin gives the secret on standard input with no terminal and no
+// secret variables.
+func secretOnStdin(t *testing.T, s string) {
+	t.Helper()
+	clearSecretEnv(t)
+	useTerminal(t, false)
+	setStdin(t, s)
+}
+
+// fakeDashboard answers the Relayer dashboard's key call with AK2/SK2 and
+// records the token header of each call.
+type fakeDashboard struct {
+	*countingServer
+	mu      sync.Mutex
+	calls   int
+	headers []string
+}
+
+func newFakeDashboard(t *testing.T) *fakeDashboard {
+	t.Helper()
+	fd := &fakeDashboard{}
+	fd.countingServer = newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/mc/user" {
+			http.NotFound(w, r)
+			return
+		}
+		fd.mu.Lock()
+		fd.calls++
+		fd.headers = append(fd.headers, r.Header.Get("keycloaktoken"))
+		fd.mu.Unlock()
+		fmt.Fprint(w, `{"access_key":"AK2","secret_key":"SK2"}`)
+	})
+	return fd
+}
+
+func (fd *fakeDashboard) tokens() (int, []string) {
+	fd.mu.Lock()
+	defer fd.mu.Unlock()
+	return fd.calls, append([]string(nil), fd.headers...)
+}
+
+// checkOneToken asserts exactly one key call carrying want, by equality.
+func (fd *fakeDashboard) checkOneToken(t *testing.T, want string) {
+	t.Helper()
+	calls, headers := fd.tokens()
+	if calls != 1 {
+		t.Fatalf("dashboard got %d key calls, want 1", calls)
+	}
+	checkSecret(t, "token header", headers[0], want)
+}
+
+func TestAuthLoginStdinSwitchWinsOverVariable(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "SK-env")
+	useTerminal(t, false)
+	setStdin(t, "SK-one\r\n")
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--secret-key-stdin", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, "SK-one")
+	if strings.Contains(res.errOut, "Secret key: ") {
+		t.Errorf("prompt shown: %q", res.errOut)
+	}
+}
+
+func TestAuthLoginVariableWithoutSwitchLeavesStdin(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "SK-env")
+	useTerminal(t, false)
+	stdin := setStdin(t, "SK-pipe\n")
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, "SK-env")
+	if stdin.read.Load() {
+		t.Error("standard input was read without --secret-key-stdin")
+	}
+}
+
+func TestAuthLoginTokenRouteFromStdin(t *testing.T) {
+	secretOnStdin(t, "tok-abc\n")
+	fd := newFakeDashboard(t)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL,
+		"--muse-token-stdin", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	fd.checkOneToken(t, "tok-abc")
+	p := savedProfile(t, path, "default")
+	if p.AccessKeyID != "AK2" {
+		t.Errorf("access key = %q, want AK2", p.AccessKeyID)
+	}
+	checkSecret(t, "saved secret", p.SecretAccessKey, "SK2")
+	checkSecret(t, "saved muse_token", p.MuseToken, "")
+}
+
+func TestAuthLoginTokenRouteWithoutAccessKey(t *testing.T) {
+	t.Run("variable", func(t *testing.T) {
+		clearSecretEnv(t)
+		t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+		ft := useTerminal(t, true, entry{text: "tok-typed"})
+		fd := newFakeDashboard(t)
+		path := filepath.Join(t.TempDir(), "c.json")
+
+		res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL, "--credentials-file", path)
+
+		if res.code != 0 {
+			t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+		}
+		fd.checkOneToken(t, "tok-env")
+		if ft.readCount() != 0 || strings.Contains(res.errOut, "token: ") {
+			t.Errorf("prompted although the variable is set: reads %d, stderr %q", ft.readCount(), res.errOut)
+		}
+	})
+	t.Run("prompt", func(t *testing.T) {
+		clearSecretEnv(t)
+		useTerminal(t, true, entry{text: "tok-typed"})
+		fd := newFakeDashboard(t)
+		path := filepath.Join(t.TempDir(), "c.json")
+
+		res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL, "--credentials-file", path)
+
+		if res.code != 0 {
+			t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+		}
+		if res.errOut != "Muse token: \n" {
+			t.Errorf("stderr = %q, want the Muse token prompt", res.errOut)
+		}
+		fd.checkOneToken(t, "tok-typed")
+	})
+}
+
+func TestAuthLoginNothingGivenOpensNoConnection(t *testing.T) {
+	for _, printJSON := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%v", printJSON), func(t *testing.T) {
+			clearSecretEnv(t)
+			useTerminal(t, false)
+			srv := newCountingServer(t, nil)
+			path := filepath.Join(t.TempDir(), "c.json")
+			args := []string{"auth", "login", "--endpoint", srv.URL, "--access-key", "AK1", "--credentials-file", path}
+			if printJSON {
+				args = append([]string{"--json"}, args...)
+			}
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if printJSON {
+				want, _ := json.Marshal(struct {
+					Success bool   `json:"success"`
+					Error   string `json:"error"`
+				}{false, secretKeySentence})
+				if res.out != string(want)+"\n" {
+					t.Errorf("stdout = %q, want %s", res.out, want)
+				}
+			} else if res.errOut != secretKeySentence+"\n" {
+				t.Errorf("stderr = %q, want the secret-key sentence", res.errOut)
+			}
+			if n := srv.connCount(); n != 0 {
+				t.Errorf("listener saw %d connections, want 0", n)
+			}
+			assertNoFile(t, path)
+		})
+	}
+}
+
+const (
+	oldSecretKeySentence = "--secret-key is no longer accepted: give the secret key with --secret-key-stdin, the AWS_SECRET_ACCESS_KEY variable, or at the prompt."
+	oldMuseTokenSentence = "--muse-token is no longer accepted: give the token with --muse-token-stdin, the XNS_MUSE_TOKEN variable, or at the prompt."
+	oldPasswordSentence  = "--password is no longer accepted: give the password with --password-stdin, the XNS_PASSWORD variable, or at the prompt."
+)
+
+func TestAuthLoginOldOptionsRefused(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"secret-key", []string{"auth", "login", "--access-key", "AK1", "--secret-key", "x"}, oldSecretKeySentence},
+		{"secret-key-id", []string{"auth", "login", "--access-key", "AK1", "--secret-key-id", "x"}, oldSecretKeySentence},
+		{"secret-key empty", []string{"auth", "login", "--access-key", "AK1", "--secret-key="}, oldSecretKeySentence},
+		{"muse-token", []string{"auth", "login", "--muse-token", "x"}, oldMuseTokenSentence},
+		{"token", []string{"auth", "login", "--token", "x"}, oldMuseTokenSentence},
+		{"password", []string{"register", "--email", "a@example.com", "--password", "x"}, oldPasswordSentence},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			ft := useTerminal(t, true, entry{text: "typed"}, entry{text: "typed"})
+			srv := newCountingServer(t, nil)
+			home := t.TempDir()
+			overrideHomeAuth(t, home)
+			path := filepath.Join(home, "c.json")
+			args := append(tc.args, "--endpoint", srv.URL)
+			if tc.args[0] == "auth" {
+				args = append(args, "--credentials-file", path)
+			}
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" {
+				t.Errorf("stderr = %q, want %q", res.errOut, tc.sentence)
+			}
+			if ft.readCount() != 0 {
+				t.Errorf("prompted %d times", ft.readCount())
+			}
+			if n := srv.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+			assertNoFile(t, path)
+			assertNoFile(t, filepath.Join(home, ".xns", "credentials"))
+		})
+	}
+}
+
+func TestAuthLoginOtherRouteSwitchRefused(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"muse-token-stdin with access key", []string{"auth", "login", "--access-key", "AK1", "--muse-token-stdin"},
+			"--muse-token-stdin is used only without --access-key."},
+		{"json muse-token-stdin with access key", []string{"--json", "auth", "login", "--access-key", "AK1", "--muse-token-stdin"},
+			"--muse-token-stdin is used only without --access-key."},
+		{"secret-key-stdin without access key", []string{"auth", "login", "--secret-key-stdin"},
+			"--secret-key-stdin is used only with --access-key."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			secretOnStdin(t, "tok-or-key\n")
+			t.Setenv("AWS_SECRET_ACCESS_KEY", "SK-env")
+			t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+			fd := newFakeDashboard(t)
+			path := filepath.Join(t.TempDir(), "c.json")
+			args := append(tc.args, "--endpoint", fd.URL, "--credentials-file", path)
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" || res.out != "" {
+				t.Errorf("stderr = %q, stdout = %q, want %q on stderr only", res.errOut, res.out, tc.sentence)
+			}
+			assertNoFile(t, path)
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
+func TestSignInAndSignUpRefuseArguments(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"auth login", []string{"auth", "login", "--endpoint", "", "stray", "--secret-key", "x"},
+			"auth login takes no arguments: 3 given."},
+		{"register", []string{"register", "--endpoint", "", "--email", "a@example.com", "stray"},
+			"register takes no arguments: 1 given."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+			t.Setenv("XNS_PASSWORD", "Pw-env")
+			ft := useTerminal(t, true, entry{text: "typed"}, entry{text: "typed"})
+			fd := newFakeDashboard(t)
+			home := t.TempDir()
+			overrideHomeAuth(t, home)
+			args := append([]string(nil), tc.args...)
+			for i, a := range args {
+				if a == "" {
+					args[i] = fd.URL
+				}
+			}
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" || strings.Contains(res.out, "stray") {
+				t.Errorf("stderr = %q, stdout = %q, want %q", res.errOut, res.out, tc.sentence)
+			}
+			if ft.readCount() != 0 {
+				t.Errorf("prompted %d times", ft.readCount())
+			}
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+			assertNoFile(t, filepath.Join(home, ".xns", "credentials"))
+		})
+	}
+}
+
+func TestSignInAndSignUpUsageErrorHidesValue(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		value    string
+		sentence string
+	}{
+		{"auth login", []string{"auth", "login", "--access-key", "AK1", "--secret-key-stdin=SK-value"},
+			"SK-value", "Incorrect Usage. See 'xns auth login --help'."},
+		{"register", []string{"register", "--email", "a@example.com", "--password-stdin=Pw-value"},
+			"Pw-value", "Incorrect Usage. See 'xns register --help'."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			useTerminal(t, false)
+			fd := newFakeDashboard(t)
+			overrideHomeAuth(t, t.TempDir())
+			args := append(append([]string(nil), tc.args...), "--endpoint", fd.URL)
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if strings.Contains(res.out+res.errOut, tc.value) {
+				t.Error("the usage error prints the option's value")
+			}
+			if res.errOut != tc.sentence+"\n" {
+				t.Errorf("stderr = %q, want %q", strings.ReplaceAll(res.errOut, tc.value, "<value>"), tc.sentence)
+			}
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
+func TestAuthLoginOldOptionBeforeNewWay(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"with secret-key-stdin", []string{"auth", "login", "--access-key", "AK1", "--secret-key", "x", "--secret-key-stdin"}, oldSecretKeySentence},
+		{"json token", []string{"--json", "auth", "login", "--token", "x"}, oldMuseTokenSentence},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			secretOnStdin(t, "SK\n")
+			srv := newCountingServer(t, nil)
+			path := filepath.Join(t.TempDir(), "c.json")
+			args := append(tc.args, "--endpoint", srv.URL, "--credentials-file", path)
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" {
+				t.Errorf("stderr = %q, want %q", res.errOut, tc.sentence)
+			}
+			if res.out != "" {
+				t.Errorf("stdout = %q, want nothing", res.out)
+			}
+			assertNoFile(t, path)
+		})
+	}
+}
+
+func TestAuthLoginWarningOnceEveryWay(t *testing.T) {
+	const warningText = "Warning: the credentials file <path> was saved, but it could not be limited to your user account; restrict access to it yourself."
+	orig := upsertProfile
+	upsertProfile = func(path, name string, p credentials.Profile) (string, error) {
+		if _, err := orig(path, name, p); err != nil {
+			return "", err
+		}
+		return warningText, nil
+	}
+	t.Cleanup(func() { upsertProfile = orig })
+
+	keySrv := newCountingServer(t, nil)
+	fd := newFakeDashboard(t)
+	ways := []struct {
+		name  string
+		setup func(t *testing.T)
+		args  []string
+	}{
+		{"key route by stdin", func(t *testing.T) { secretOnStdin(t, "SK-one\n") },
+			[]string{"--endpoint", keySrv.URL, "--access-key", "AK1", "--secret-key-stdin"}},
+		{"token route by variable", func(t *testing.T) {
+			clearSecretEnv(t)
+			useTerminal(t, false)
+			t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+		}, []string{"--endpoint", fd.URL}},
+	}
+	for _, way := range ways {
+		for _, printJSON := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s json=%v", way.name, printJSON), func(t *testing.T) {
+				way.setup(t)
+				path := filepath.Join(t.TempDir(), "c.json")
+				args := append([]string{"auth", "login", "--credentials-file", path}, way.args...)
+				if printJSON {
+					args = append([]string{"--json"}, args...)
+				}
+
+				res := runXNS(t, context.Background(), args...)
+
+				if res.code != 0 {
+					t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+				}
+				if res.errOut != warningText+"\n" {
+					t.Errorf("stderr = %q, want the warning once", res.errOut)
+				}
+				if printJSON {
+					var result map[string]any
+					if json.Unmarshal([]byte(res.out), &result) != nil {
+						t.Fatalf("stdout is not JSON: %q", res.out)
+					}
+					if result["warning"] != warningText {
+						t.Errorf("JSON warning = %v, want the warning", result["warning"])
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestAuthLoginAccessKeyChoosesKeyRoute(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "SK-env")
+	useTerminal(t, false)
+	fd := newFakeDashboard(t)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--access-key", "AK1",
+		"--endpoint", fd.URL, "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, "SK-env")
+	if calls, _ := fd.tokens(); calls != 0 {
+		t.Errorf("dashboard got %d key calls, want 0", calls)
+	}
+}
+
+func TestAuthLoginAccessKeyNeedsEndpointFirst(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "SK-typed"})
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if res.errOut != "--endpoint is required with --access-key\n" {
+		t.Errorf("stderr = %q", res.errOut)
+	}
+	if ft.readCount() != 0 {
+		t.Errorf("prompted %d times before the endpoint check", ft.readCount())
+	}
+}
+
+// jsonStringValues returns every string value in a JSON document.
+func jsonStringValues(v any) []string {
+	switch x := v.(type) {
+	case string:
+		return []string{x}
+	case map[string]any:
+		var out []string
+		for _, e := range x {
+			out = append(out, jsonStringValues(e)...)
+		}
+		return out
+	case []any:
+		var out []string
+		for _, e := range x {
+			out = append(out, jsonStringValues(e)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// headerRecorder records a request header as the command set it, before
+// net/http trims surrounding blanks from header values on the wire.
+type headerRecorder struct {
+	next   http.RoundTripper
+	name   string
+	mu     sync.Mutex
+	values []string
+}
+
+func (hr *headerRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
+	hr.mu.Lock()
+	hr.values = append(hr.values, r.Header.Get(hr.name))
+	hr.mu.Unlock()
+	return hr.next.RoundTrip(r)
+}
+
+func TestAuthLoginTokenStdinTrimsTrailingBlanks(t *testing.T) {
+	secretOnStdin(t, "secret \r\n")
+	fd := newFakeDashboard(t)
+	path := filepath.Join(t.TempDir(), "c.json")
+	rec := &headerRecorder{next: http.DefaultTransport, name: "keycloaktoken"}
+	http.DefaultTransport = rec
+	t.Cleanup(func() { http.DefaultTransport = rec.next })
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL,
+		"--muse-token-stdin", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	fd.checkOneToken(t, "secret")
+	rec.mu.Lock()
+	sent := append([]string(nil), rec.values...)
+	rec.mu.Unlock()
+	if len(sent) != 1 {
+		t.Fatalf("command made %d requests, want 1", len(sent))
+	}
+	checkSecret(t, "token header as set", sent[0], "secret")
+	for _, v := range jsonStringValues(parseJSONFile(t, path)) {
+		if v == "secret" || v == "secret " {
+			t.Error("the token is stored in the credentials file")
+		}
+	}
+}
+
+func TestAuthLoginEmptyAccessKeyRefused(t *testing.T) {
+	for _, name := range []string{"--access-key", "--access-key-id"} {
+		t.Run(name, func(t *testing.T) {
+			clearSecretEnv(t)
+			t.Setenv("XNS_MUSE_TOKEN", "tok")
+			useTerminal(t, false)
+			fd := newFakeDashboard(t)
+			path := filepath.Join(t.TempDir(), "c.json")
+
+			res := runXNS(t, context.Background(), "auth", "login", name, "",
+				"--endpoint", fd.URL, "--credentials-file", path)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != "--access-key is empty.\n" {
+				t.Errorf("stderr = %q", res.errOut)
+			}
+			assertNoFile(t, path)
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
+func TestAuthLoginTokenRouteStoresNoToken(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("XNS_MUSE_TOKEN", "tok-new")
+	useTerminal(t, false)
+	fd := newFakeDashboard(t)
+	path := filepath.Join(t.TempDir(), "c.json")
+	before := strings.Replace(promptTestFile, `"muse_token": ""`, `"muse_token": "old-tok"`, 1)
+	if before == promptTestFile {
+		t.Fatal("fixture edit did not apply")
+	}
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL, "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	doc, _ := parseJSONFile(t, path).(map[string]any)
+	if len(doc) != 3 || doc["version"] != float64(1) || doc["active_profile"] != "default" {
+		t.Errorf("file layout changed: top-level keys %d", len(doc))
+	}
+	profiles, _ := doc["profiles"].(map[string]any)
+	prof, _ := profiles["default"].(map[string]any)
+	if len(prof) != 5 {
+		t.Errorf("profile has %d fields, want 5", len(prof))
+	}
+	tok, present := prof["muse_token"]
+	if !present || tok != "" {
+		t.Errorf("muse_token present=%v, empty=%v; want present and empty", present, tok == "")
+	}
+	for _, v := range jsonStringValues(doc) {
+		if v == "old-tok" || v == "tok-new" {
+			t.Error("a Muse token is stored in the credentials file")
+		}
 	}
 }

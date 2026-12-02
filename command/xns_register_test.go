@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -323,7 +324,8 @@ func TestRegisterCommandWritesThroughEnsureDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B"}
+		secretOnStdin(t, "pw\n")
+		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password-stdin", "--first-name", "A", "--last-name", "B"}
 		if printJSON {
 			args = append([]string{"--json"}, args...)
 		}
@@ -362,10 +364,11 @@ func TestRegisterCommandUnrecognizedEmail(t *testing.T) {
 	home := t.TempDir()
 	overrideHomeAuth(t, home)
 
+	secretOnStdin(t, "pw\n")
 	var err error
 	errOut := captureStderr(func() {
 		captureStdout(func() {
-			err = runRegisterCmd("--endpoint", endpoint, "--email", "typo@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B")
+			err = runRegisterCmd("--endpoint", endpoint, "--email", "typo@example.com", "--password-stdin", "--first-name", "A", "--last-name", "B")
 		})
 	})
 	var exitErr cli.ExitCoder
@@ -440,7 +443,8 @@ func TestRegisterWarnsWhenFileCannotBeLimited(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B"}
+		secretOnStdin(t, "pw\n")
+		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password-stdin", "--first-name", "A", "--last-name", "B"}
 		if printJSON {
 			args = append([]string{"--json"}, args...)
 		}
@@ -472,4 +476,205 @@ func TestRegisterWarnsWhenFileCannotBeLimited(t *testing.T) {
 			t.Errorf("json=false: stdout does not end with the done message: %q", out)
 		}
 	}
+}
+
+// signUpConsole is a stub Console that records each sign-up password and
+// cancels the command's context once it has the sign-up call, so no test
+// waits for email-verification polling.
+type signUpConsole struct {
+	*countingServer
+	mu        sync.Mutex
+	passwords []string
+}
+
+func newSignUpConsole(t *testing.T, cancel context.CancelFunc) *signUpConsole {
+	t.Helper()
+	sc := &signUpConsole{}
+	sc.countingServer = newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/auth/register" {
+			http.NotFound(w, r)
+			return
+		}
+		var body register.RegisterRequest
+		json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
+		sc.mu.Lock()
+		sc.passwords = append(sc.passwords, body.Password)
+		sc.mu.Unlock()
+		cancel()
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"success":true,"userId":"u1"}`)
+	})
+	return sc
+}
+
+// checkOnePassword asserts exactly one sign-up carrying want, by equality.
+func (sc *signUpConsole) checkOnePassword(t *testing.T, want string) {
+	t.Helper()
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if len(sc.passwords) != 1 {
+		t.Fatalf("Console got %d sign-up calls, want 1", len(sc.passwords))
+	}
+	checkSecret(t, "password sent", sc.passwords[0], want)
+}
+
+func runSignUp(t *testing.T, args ...string) (cmdResult, *signUpConsole) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	sc := newSignUpConsole(t, cancel)
+	overrideHomeAuth(t, t.TempDir())
+	args = append([]string{"register", "--endpoint", sc.URL, "--email", "a@example.com"}, args...)
+	return runXNS(t, ctx, args...), sc
+}
+
+func TestRegisterPasswordFromStdinDropsLineEnd(t *testing.T) {
+	clearSecretEnv(t)
+	// Piped standard input is not a terminal.
+	ft := useTerminal(t, false, entry{text: "typed"}, entry{text: "typed"})
+	setStdin(t, "Pw-1\r\n")
+
+	res, sc := runSignUp(t, "--password-stdin")
+
+	sc.checkOnePassword(t, "Pw-1")
+	if ft.readCount() != 0 || strings.Contains(res.errOut, "Password: ") {
+		t.Errorf("prompted: reads %d, stderr %q", ft.readCount(), res.errOut)
+	}
+}
+
+func TestRegisterPasswordVariableAndPrompt(t *testing.T) {
+	t.Run("variable", func(t *testing.T) {
+		clearSecretEnv(t)
+		t.Setenv("XNS_PASSWORD", "Pw-env")
+		ft := useTerminal(t, true, entry{text: "typed"}, entry{text: "typed"})
+
+		res, sc := runSignUp(t)
+
+		sc.checkOnePassword(t, "Pw-env")
+		if ft.readCount() != 0 || strings.Contains(res.errOut, "Password: ") {
+			t.Errorf("prompted: reads %d, stderr %q", ft.readCount(), res.errOut)
+		}
+	})
+	t.Run("prompt", func(t *testing.T) {
+		clearSecretEnv(t)
+		useTerminal(t, true, entry{text: "Pw-2"}, entry{text: "Pw-2"})
+
+		res, sc := runSignUp(t)
+
+		if !strings.HasPrefix(res.errOut, "Password: \nRepeat password: \n") {
+			t.Errorf("stderr = %q, want both prompts", res.errOut)
+		}
+		sc.checkOnePassword(t, "Pw-2")
+	})
+}
+
+func TestRegisterPasswordMismatch(t *testing.T) {
+	clearSecretEnv(t)
+	useTerminal(t, true, entry{text: "Pw-2"}, entry{text: "Pw-3"})
+
+	res, sc := runSignUp(t)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if res.errOut != "Password: \nRepeat password: \nThe passwords do not match.\n" {
+		t.Errorf("stderr = %q, want the mismatch sentence", res.errOut)
+	}
+	if n := sc.requests.Load(); n != 0 {
+		t.Errorf("Console got %d requests, want 0", n)
+	}
+}
+
+func TestRegisterPasswordEmptyRepeat(t *testing.T) {
+	clearSecretEnv(t)
+	useTerminal(t, true, entry{text: "Pw-2"}, entry{text: ""})
+
+	res, sc := runSignUp(t)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if res.errOut != "Password: \nRepeat password: \n"+passwordSentence+"\n" {
+		t.Errorf("stderr = %q, want the password sentence", res.errOut)
+	}
+	if n := sc.requests.Load(); n != 0 {
+		t.Errorf("Console got %d requests, want 0", n)
+	}
+}
+
+func TestRegisterPasswordCtrlCAtRepeat(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "Pw-2"})
+	ft.block = make(chan struct{})
+	ft.blockAfter = 1
+	t.Cleanup(func() { close(ft.block) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	sc := newSignUpConsole(t, cancel)
+	overrideHomeAuth(t, t.TempDir())
+	go func() {
+		<-ft.readStarted
+		<-ft.readStarted
+		cancel()
+	}()
+
+	res := runXNS(t, ctx, "register", "--endpoint", sc.URL, "--email", "a@example.com")
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if !strings.HasSuffix(res.errOut, "\n") || strings.Contains(res.errOut, passwordSentence) {
+		t.Errorf("stderr = %q, want the prompts ended by a newline and no sentence", res.errOut)
+	}
+	if n := sc.requests.Load(); n != 0 {
+		t.Errorf("Console got %d requests, want 0", n)
+	}
+}
+
+func TestRegisterPasswordNothingGivenSendsNothing(t *testing.T) {
+	t.Run("auth login token", func(t *testing.T) {
+		clearSecretEnv(t)
+		useTerminal(t, false)
+		fd := newFakeDashboard(t)
+		path := filepath.Join(t.TempDir(), "c.json")
+
+		res := runXNS(t, context.Background(), "auth", "login", "--endpoint", fd.URL, "--credentials-file", path)
+
+		if res.code != 1 {
+			t.Errorf("exit %d, want 1", res.code)
+		}
+		if res.errOut != museTokenSentence+"\n" {
+			t.Errorf("stderr = %q, want the token sentence", res.errOut)
+		}
+		if n := fd.requests.Load(); n != 0 {
+			t.Errorf("dashboard got %d requests, want 0", n)
+		}
+	})
+	t.Run("register", func(t *testing.T) {
+		clearSecretEnv(t)
+		useTerminal(t, false)
+
+		res, sc := runSignUp(t)
+
+		if res.code != 1 {
+			t.Errorf("exit %d, want 1", res.code)
+		}
+		if res.errOut != passwordSentence+"\n" {
+			t.Errorf("stderr = %q, want the password sentence", res.errOut)
+		}
+		if n := sc.requests.Load(); n != 0 {
+			t.Errorf("Console got %d requests, want 0", n)
+		}
+	})
+}
+
+func TestRegisterPasswordStdinKeepsSpaces(t *testing.T) {
+	clearSecretEnv(t)
+	useTerminal(t, false)
+	setStdin(t, "Pw 1 \r\n")
+
+	_, sc := runSignUp(t, "--password-stdin")
+
+	sc.checkOnePassword(t, "Pw 1 ")
 }

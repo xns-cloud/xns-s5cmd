@@ -15,6 +15,8 @@ require (
 	github.com/termie/go-shutil v0.0.0-20140729215957-bcacb06fecae
 	github.com/urfave/cli/v2 v2.11.2
 	go.uber.org/mock v0.4.0
+	golang.org/x/sys v0.20.0
+	golang.org/x/term v0.20.0
 	gotest.tools/v3 v3.0.3
 	honnef.co/go/tools v0.4.7
 	mvdan.cc/unparam v0.0.0-20230312165513-e84e2d14e3b8
@@ -42,7 +44,6 @@ require (
 	golang.org/x/exp/typeparams v0.0.0-20221208152030-732eee02a75a // indirect
 	golang.org/x/mod v0.17.0 // indirect
 	golang.org/x/sync v0.7.0 // indirect
-	golang.org/x/sys v0.20.0 // indirect
 	golang.org/x/tools v0.21.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20180628173108-788fd7840127 // indirect
 	gopkg.in/mgo.v2 v2.0.0-20180705113604-9856a29383ce // indirect

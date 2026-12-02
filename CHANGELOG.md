@@ -6,11 +6,19 @@
 
 - Downloads for Windows, Linux on ARM and Intel Macs; the Windows file is
   signed.
+- Secrets can be given by prompt, standard input or environment variable.
 
 ### Changed
 
 - `--sse` accepts only `AES256`, and is refused on a copy from one bucket to
   another.
+- `xns auth login` with a Muse token now uses the token once to fetch your
+  keys and no longer stores it in the credentials file.
+
+### Deprecated
+
+- `--secret-key`, `--muse-token` and `--password` now fail with a sentence
+  naming the new way, and will be removed in a later release.
 
 ### Removed
 
