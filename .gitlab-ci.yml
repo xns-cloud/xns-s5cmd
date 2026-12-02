@@ -17,6 +17,10 @@ test:
     # a stale version path builds fine but reports the v0.0.0 fallback.
     - make build VERSION=v9.9.9-ci
     - ./xns version | grep '^v9\.9\.9-ci-'
+    # A Windows target must get the .exe name.
+    - GOOS=windows make build VERSION=v9.9.9-ci
+    - test -f xns.exe
+    - rm -f xns.exe
   only:
     - branches
     - merge_requests

@@ -8,11 +8,8 @@ BUILD := `git rev-parse --short HEAD`
 LDFLAGS=-ldflags "-X=gitlab.com/scpcorp/xns-cli/version.Version=$(VERSION) -X=gitlab.com/scpcorp/xns-cli/version.GitCommit=$(BUILD)"
 
 # go build -o writes exactly the name it is given, so a Windows target needs
-# the .exe suffix spelled out here.
-EXE :=
-ifeq ($(shell go env GOOS),windows)
-	EXE := .exe
-endif
+# the .exe suffix spelled out here. go env honors GOOS from the environment.
+EXE := $(shell go env GOEXE)
 
 TEST_TYPE:=test_with_race
 ifeq ($(OS),Windows_NT)
