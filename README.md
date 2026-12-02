@@ -196,7 +196,7 @@ writing it.
 | `xns presign` | print a time-limited link to an object |
 | `xns head` | print an object's metadata |
 
-Every command prints JSON for scripts with the global `--json` option:
+The global `--json` option prints command messages as JSON for scripts; `xns cat` still writes the object's content unchanged:
 
 ```bash
 xns --json ls s3://my-bucket/
