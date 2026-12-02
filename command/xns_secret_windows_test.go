@@ -36,6 +36,7 @@ var (
 	procFreeConsole                 = kernel32.NewProc("FreeConsole")
 	procWriteConsoleInputW          = kernel32.NewProc("WriteConsoleInputW")
 	procReadConsoleOutputCharacterW = kernel32.NewProc("ReadConsoleOutputCharacterW")
+	procSetConsoleCtrlHandler       = kernel32.NewProc("SetConsoleCtrlHandler")
 )
 
 const (
@@ -145,12 +146,29 @@ func environmentBlock(env []string) *uint16 {
 // (exec.Cmd would hand them the null device instead).
 func newConsoleSession(t *testing.T, env []string, line string) *consoleSession {
 	t.Helper()
+	return startConsoleSession(t, env, `cmd.exe /c "`+line+`"`)
+}
+
+// newDirectConsoleSession starts line itself, with no cmd.exe around it, in a
+// new console. cmd.exe puts the console's input mode back when it exits, so
+// only a direct start shows whether the command left echo off.
+func newDirectConsoleSession(t *testing.T, env []string, line string) *consoleSession {
+	t.Helper()
+	return startConsoleSession(t, env, line)
+}
+
+func startConsoleSession(t *testing.T, env []string, line string) *consoleSession {
+	t.Helper()
 	consoleMu.Lock()
-	cmdLine, err := windows.UTF16PtrFromString(`cmd.exe /c "` + line + `"`)
+	cmdLine, err := windows.UTF16PtrFromString(line)
 	if err != nil {
 		consoleMu.Unlock()
 		t.Fatalf("command line: %v", err)
 	}
+	// A process started by a service (a remote shell, a scheduled task) may
+	// ignore Ctrl-C, and children inherit that. Turn normal Ctrl-C handling
+	// back on so the command sees Ctrl-C as it does in a Command Prompt.
+	procSetConsoleCtrlHandler.Call(0, 0) //nolint:errcheck
 	si := &windows.StartupInfo{}
 	si.Cb = uint32(unsafe.Sizeof(*si))
 	var pi windows.ProcessInformation
@@ -272,7 +290,8 @@ func (s *consoleSession) typeLine(text string) {
 	}
 }
 
-// wait returns the exit code of cmd.exe, which is the exit code of xns.exe.
+// wait returns the exit code of the started process (cmd.exe passes on the
+// exit code of xns.exe).
 func (s *consoleSession) wait() int {
 	s.t.Helper()
 	select {
@@ -385,12 +404,15 @@ func TestConsoleRedirectAndCtrlC(t *testing.T) {
 	t.Run("Ctrl-C at the prompt", func(t *testing.T) {
 		endpoint := acceptingListener(t)
 		path := filepath.Join(t.TempDir(), "c.json")
-		s := newConsoleSession(t, []string{"AWS_SECRET_ACCESS_KEY="},
+		s := newDirectConsoleSession(t, []string{"AWS_SECRET_ACCESS_KEY="},
 			fmt.Sprintf(`"%s" auth login --endpoint %s --access-key AK1 --credentials-file "%s"`, exe, endpoint, path))
 
 		s.waitScreen("Secret key: ")
 		// Give the prompt time to switch the console to no-echo mode.
 		time.Sleep(500 * time.Millisecond)
+		// The event reaches every process on the console, this one included:
+		// ignore it here so only the command under test acts on it.
+		procSetConsoleCtrlHandler.Call(0, 1) //nolint:errcheck
 		if err := windows.GenerateConsoleCtrlEvent(windows.CTRL_C_EVENT, 0); err != nil {
 			t.Fatalf("sending Ctrl-C: %v", err)
 		}
