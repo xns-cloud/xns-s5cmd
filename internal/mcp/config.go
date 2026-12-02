@@ -1,5 +1,5 @@
 // Package mcp handles writing the Claude Desktop MCP config for the
-// @xns-cloud/relayer-mcp npx package (AC-9).
+// @xns-cloud/relayer-mcp npx package.
 package mcp
 
 import (
@@ -15,11 +15,11 @@ import (
 )
 
 // MCPServerEntry is the entry written under mcpServers in the Claude Desktop config.
-// Key: "relayer" (Coordinator override — matches E1's product name, NOT "xns-relayer").
+// Key: "relayer" (the MCP package's product name, not "xns-relayer").
 const MCPServerKey = "relayer"
 
 // MCPServerEntry is the npx config block for @xns-cloud/relayer-mcp.
-// No env block — the MCP self-configures at runtime (Builder Warning B2).
+// No env block — the MCP self-configures at runtime.
 type MCPServerEntry struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`

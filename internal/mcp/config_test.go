@@ -90,7 +90,7 @@ func TestNoEnvBlock(t *testing.T) {
 
 	data, _ := os.ReadFile(configPath)
 	if strings.Contains(string(data), `"env"`) {
-		t.Error("env block must not be written into Claude config (Builder Warning B2)")
+		t.Error("env block must not be written into Claude config")
 	}
 }
 
@@ -170,7 +170,7 @@ func TestPrintConfig(t *testing.T) {
 }
 
 // TestMCPEntryExactKeys verifies the written entry contains exactly the keys
-// "command" and "args" — no env block, no stray keys (AC-9, Builder Warning B2).
+// "command" and "args" — no env block, no stray keys.
 // TestNoEnvBlock checks for "env" via string search; this test checks the full
 // key set structurally so any future stray key is caught.
 func TestMCPEntryExactKeys(t *testing.T) {
@@ -215,7 +215,7 @@ func TestMCPEntryExactKeys(t *testing.T) {
 	}
 }
 
-// TestMCPConfigPreservesTopLevelKeys verifies MF-4: WriteConfig must not drop
+// TestMCPConfigPreservesTopLevelKeys verifies WriteConfig does not drop
 // top-level keys that are not mcpServers (globalShortcut, theme, etc.).
 func TestMCPConfigPreservesTopLevelKeys(t *testing.T) {
 	dir := t.TempDir()

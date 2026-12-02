@@ -1,5 +1,5 @@
 // Package e2e: TestJSONOutputAllVerbs exercises each S3 verb with --json and
-// validates that every line of stdout is valid JSON (AC-13).
+// validates that every line of stdout is valid JSON.
 package e2e
 
 import (
@@ -10,7 +10,7 @@ import (
 	"gotest.tools/v3/icmd"
 )
 
-// TestJSONOutputAllVerbs confirms AC-13: all S3 verbs with --json emit valid
+// TestJSONOutputAllVerbs confirms all S3 verbs with --json emit valid
 // JSON on every stdout line (equivalent to piping through `jq .` exit 0).
 //
 // Verbs exercised: ls, cp (upload), cp (download), mv, rm, mb, rb, du,

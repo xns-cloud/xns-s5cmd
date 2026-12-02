@@ -7,7 +7,7 @@ import (
 	"github.com/aws/aws-sdk-go/aws/awserr"
 )
 
-// TestTranslateXNSErrorQuotaExceeded verifies AC-8a: QuotaExceeded S3 errors
+// TestTranslateXNSErrorQuotaExceeded verifies QuotaExceeded S3 errors
 // return the verbatim <Message> from the S3 XML response.
 func TestTranslateXNSErrorQuotaExceeded(t *testing.T) {
 	msg := "Storage quota of 500 GiB exceeded for account alice@example.com"
@@ -18,11 +18,11 @@ func TestTranslateXNSErrorQuotaExceeded(t *testing.T) {
 		t.Fatal("expected non-nil error")
 	}
 	if translated.Error() != msg {
-		t.Errorf("AC-8a: expected verbatim message %q, got %q", msg, translated.Error())
+		t.Errorf("expected verbatim message %q, got %q", msg, translated.Error())
 	}
 }
 
-// TestTranslateXNSErrorQuotaExceededEmptyMessage verifies AC-8a fallback when
+// TestTranslateXNSErrorQuotaExceededEmptyMessage verifies the fallback when
 // the S3 XML <Message> is empty.
 func TestTranslateXNSErrorQuotaExceededEmptyMessage(t *testing.T) {
 	err := awserr.New("QuotaExceeded", "", nil)
@@ -32,7 +32,7 @@ func TestTranslateXNSErrorQuotaExceededEmptyMessage(t *testing.T) {
 	}
 }
 
-// TestTranslateXNSErrorInvalidAccessKeyId verifies AC-8b: InvalidAccessKeyId
+// TestTranslateXNSErrorInvalidAccessKeyId verifies InvalidAccessKeyId
 // returns the XNS credential guidance string.
 func TestTranslateXNSErrorInvalidAccessKeyId(t *testing.T) {
 	err := awserr.New("InvalidAccessKeyId", "The access key ID does not exist", nil)
@@ -42,14 +42,14 @@ func TestTranslateXNSErrorInvalidAccessKeyId(t *testing.T) {
 	}
 	want := "Invalid XNS credentials"
 	if !strings.Contains(translated.Error(), want) {
-		t.Errorf("AC-8b: expected %q in translated error, got %q", want, translated.Error())
+		t.Errorf("expected %q in translated error, got %q", want, translated.Error())
 	}
 	if !strings.Contains(translated.Error(), "xns auth login") {
-		t.Errorf("AC-8b: expected 'xns auth login' guidance in translated error, got %q", translated.Error())
+		t.Errorf("expected 'xns auth login' guidance in translated error, got %q", translated.Error())
 	}
 }
 
-// TestTranslateXNSErrorSignatureDoesNotMatch verifies AC-8b: SignatureDoesNotMatch
+// TestTranslateXNSErrorSignatureDoesNotMatch verifies SignatureDoesNotMatch
 // returns the XNS credential guidance string.
 func TestTranslateXNSErrorSignatureDoesNotMatch(t *testing.T) {
 	err := awserr.New("SignatureDoesNotMatch", "The request signature we calculated does not match", nil)
@@ -59,7 +59,7 @@ func TestTranslateXNSErrorSignatureDoesNotMatch(t *testing.T) {
 	}
 	want := "Invalid XNS credentials"
 	if !strings.Contains(translated.Error(), want) {
-		t.Errorf("AC-8b: expected %q in translated error, got %q", want, translated.Error())
+		t.Errorf("expected %q in translated error, got %q", want, translated.Error())
 	}
 }
 

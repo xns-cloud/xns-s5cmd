@@ -1,9 +1,9 @@
-// Package register provides an HTTP client for the E2 account registration API.
+// Package register provides an HTTP client for the XNS account registration API.
 // Endpoints consumed:
 //   - POST /api/auth/register
 //   - GET  /api/auth/email-verified?email=<email>
 //
-// Poll cadence: every 15s (≤180 req/hr enforced per AC-3).
+// Poll cadence: every 15s (at most 180 requests an hour).
 package register
 
 import (
@@ -22,7 +22,7 @@ import (
 // A variable so tests can poll faster; nothing else changes it.
 var PollInterval = 15 * time.Second
 
-// Client is an HTTP client for the E2 registration API.
+// Client is an HTTP client for the XNS registration API.
 type Client struct {
 	BaseURL    string
 	HTTPClient *http.Client

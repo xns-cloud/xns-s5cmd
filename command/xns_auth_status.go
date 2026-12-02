@@ -46,7 +46,7 @@ func statusFlags() []cli.Flag {
 	}
 }
 
-// newAuthStatusCommand returns the `xns auth status` subcommand (W2-AC3).
+// newAuthStatusCommand returns the `xns auth status` subcommand.
 func newAuthStatusCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "status",
@@ -157,7 +157,7 @@ func runAuthStatus(c *cli.Context) error {
 	}
 
 	// Display the endpoint hostname only (not the full URL with port/path) —
-	// W2-AC3a: show the configured endpoint hostname, no config-file digging.
+	// Show the configured endpoint hostname, no config-file digging.
 	endpointHost := endpointHostname(storedEndpoint)
 
 	if printJSON {
@@ -212,13 +212,13 @@ func callGetCallerIdentity(ctx context.Context, stsClient *sts.STS) (*sts.GetCal
 }
 
 // humanizeSTSError converts raw AWS/HTTP errors into user-readable messages.
-// W2-AC3b / RISK-1 / R3: no HTTP status codes, no stack traces in output.
+// No HTTP status codes, no stack traces in output.
 func humanizeSTSError(err error) string {
 	if err == nil {
 		return ""
 	}
 
-	// RISK-1: GetCallerIdentity 404 = stsStore gate not configured.
+	// GetCallerIdentity 404 = the gateway has no identity service configured.
 	if awsErr, ok := err.(awserr.RequestFailure); ok {
 		if awsErr.StatusCode() == 404 {
 			return "S3 gateway identity endpoint not available — ensure credentials database is configured"
@@ -246,7 +246,7 @@ func humanizeSTSError(err error) string {
 }
 
 // endpointHostname extracts the hostname from a URL, falling back to the raw
-// string if parsing fails. Used for W2-AC3a display (hostname only, no port/scheme).
+// string if parsing fails. Used for the status display (hostname only, no port/scheme).
 func endpointHostname(endpoint string) string {
 	if endpoint == "" {
 		return ""

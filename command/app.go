@@ -130,7 +130,7 @@ var app = &cli.App{
 			// Route explicit --credentials-file/--profile through the XNS JSON
 			// store when they point at it. Consumed flags are cleared so the
 			// AWS INI loader in storage (NewSharedCredentials) never sees them
-			// — feeding XNS JSON to the INI parser is beta feedback #1.
+			// — feeding XNS JSON to the INI parser is a known failure.
 			profile, consumed, err := resolveStoreCredentials(
 				c.String("credentials-file"), c.String("profile"))
 			if err != nil {
@@ -244,7 +244,7 @@ func isXNSNativeCommand(name string) bool {
 // don't concern the XNS store (genuine AWS INI file, or no flags) and the
 // inherited xns behavior should proceed untouched. A file that is
 // JSON-shaped but unreadable as XNS credentials is a hard error — it must
-// never fall through to the INI parser (beta feedback #1: INIParseError).
+// never fall through to the INI parser (it would fail with INIParseError).
 func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile, bool, error) {
 	if credFile != "" {
 		if !isJSONShapedFile(credFile) {

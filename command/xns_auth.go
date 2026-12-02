@@ -53,7 +53,7 @@ fetch your keys and is not stored.
 Storage commands use AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and skip the saved profile
 when AWS_ACCESS_KEY_ID is set, unless --profile or --credentials-file is given.`
 
-// NewAuthCommand returns the `xns auth` top-level command (AC-1/AC-2).
+// NewAuthCommand returns the `xns auth` top-level command.
 func NewAuthCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "auth",
@@ -156,7 +156,7 @@ func runAuthLogin(c *cli.Context) error {
 		return emitAuthResult(printJSON, false, "--access-key is empty.")
 	}
 
-	// Both flags exist at subcommand AND global level (beta feedback #1/#2:
+	// Both flags exist at subcommand AND global level (in an earlier release
 	// the global ones were silently ignored here) — lineage covers either position.
 	profileName := stringFromContext(c, "profile")
 	if profileName == "" {
@@ -189,7 +189,7 @@ func runAuthLogin(c *cli.Context) error {
 		return emitAuthResult(printJSON, false, "--endpoint is required with --access-key")
 	}
 
-	// Builder Warning B4: access_key_id must never start tok_ (Muse token misuse).
+	// access_key_id must never start tok_ (Muse token misuse).
 	if strings.HasPrefix(accessKey, "tok_") {
 		return emitAuthResult(printJSON, false,
 			"invalid access key: keys starting with tok_ are Muse tokens, not S3 IAM keys")
@@ -203,12 +203,12 @@ func runAuthLogin(c *cli.Context) error {
 		return emitAuthResult(printJSON, false, err.Error())
 	}
 
-	// RISK-5: normalize before reachability check — hostname-only input must reach
+	// Normalize before reachability check — hostname-only input must reach
 	// the gateway on its default S3 port (:9000). normalizeEndpointPort adds the
 	// scheme and port when absent so the TCP dial targets the correct address.
 	endpoint = normalizeEndpointPort(endpoint)
 
-	// AC-2: verify TCP reachability within 30s before writing credentials.
+	// Verify TCP reachability within 30s before writing credentials.
 	if err := checkEndpointReachableCtx(c.Context, endpoint, 30*time.Second); err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("Cannot reach XNS endpoint at %s — check your endpoint in ~/.xns/credentials.", endpoint))
@@ -330,12 +330,11 @@ func deriveS3Endpoint(uiEndpoint string) string {
 // normalizeEndpointPort ensures endpoint has a scheme and an S3 gateway port.
 // Operator may supply a bare hostname (e.g. "relayer.example.com"); this
 // function produces "http://relayer.example.com:9000" so that both the TCP
-// reachability check and credential storage target the correct address (RISK-5,
-// W2-AC1). The default port is SCHEME-AWARE: the gateway serves plain HTTP on
-// :9000 and TLS on the additive :9443 listener (canon interface-map,
-// s3gatewayapp/app.go S3GATEWAY_API_ADDR / S3GATEWAY_API_TLS_ADDR) — defaulting
+// reachability check and credential storage target the correct address.
+// The default port is SCHEME-AWARE: the gateway serves plain HTTP on
+// :9000 and TLS on the additive :9443 listener — defaulting
 // https to :9000 stores a TLS URL on a plaintext port, which passes the TCP
-// reachability check at login and then fails every S3 call (beta feedback 3b).
+// reachability check at login and then fails every S3 call.
 //
 // Rules:
 //   - No scheme → add "http://" and ":9000".

@@ -36,7 +36,7 @@ func printError(command, op string, err error) {
 		return
 	}
 
-	// Translate well-known XNS/S3 error codes to user-facing messages (AC-8a/8b).
+	// Translate well-known XNS/S3 error codes to user-facing messages.
 	err = translateXNSError(err)
 
 	// check if we have our own error type
@@ -92,11 +92,11 @@ func printError(command, op string, err error) {
 }
 
 // translateXNSError maps well-known S3 error codes to XNS-branded messages
-// (AC-8a, AC-8b). Returns the original error unchanged for all other codes.
+// Returns the original error unchanged for all other codes.
 //
-//   - QuotaExceeded (AC-8a): returns the verbatim <Message> from the S3 XML
+//   - QuotaExceeded: returns the verbatim <Message> from the S3 XML
 //     response, which describes the quota that was hit.
-//   - InvalidAccessKeyId / SignatureDoesNotMatch (AC-8b): returns a fixed
+//   - InvalidAccessKeyId / SignatureDoesNotMatch: returns a fixed
 //     "Invalid XNS credentials" guidance string.
 func translateXNSError(err error) error {
 	if err == nil {
@@ -110,7 +110,7 @@ func translateXNSError(err error) error {
 
 	switch awsErr.Code() {
 	case "QuotaExceeded":
-		// AC-8a: pass through the gateway's <Message> verbatim.
+		// Pass through the gateway's <Message> verbatim.
 		msg := awsErr.Message()
 		if msg == "" {
 			msg = "quota exceeded"
@@ -118,7 +118,7 @@ func translateXNSError(err error) error {
 		return fmt.Errorf("%s", msg)
 
 	case "InvalidAccessKeyId", "SignatureDoesNotMatch":
-		// AC-8b: replace with actionable XNS guidance.
+		// Replace with actionable XNS guidance.
 		return fmt.Errorf("Invalid XNS credentials — run `xns auth login` to reconfigure.")
 	}
 

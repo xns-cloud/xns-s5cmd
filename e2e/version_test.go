@@ -15,6 +15,6 @@ func TestVersion(t *testing.T) {
 	result := icmd.RunCmd(cmd)
 
 	// make sure that version subcommand works as expected:
-	// https://github.com/peak/s5cmd/issues/70#issuecomment-592218542
+	// (a bare version command must exit 0)
 	result.Assert(t, icmd.Success)
 }

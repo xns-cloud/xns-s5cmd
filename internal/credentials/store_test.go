@@ -160,7 +160,7 @@ func TestFiveKeySchema(t *testing.T) {
 }
 
 func TestVersionIsInteger(t *testing.T) {
-	// AC-11: version must be integer 1, not string "1".
+	// Version must be integer 1, not string "1".
 	// json.Unmarshal silently accepts "1" into an int field; we must check the
 	// raw JSON bytes to ensure the value was written without quotes.
 	dir := t.TempDir()

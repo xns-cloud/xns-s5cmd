@@ -38,7 +38,7 @@ type registerResult struct {
 	Warning string `json:"warning,omitempty"`
 }
 
-// NewRegisterCommand returns the `xns register` command (AC-3/AC-4/AC-5).
+// NewRegisterCommand returns the `xns register` command.
 func NewRegisterCommand() *cli.Command {
 	return &cli.Command{
 		Name:         "register",
@@ -133,7 +133,7 @@ func runRegister(c *cli.Context) error {
 		return emitRegisterResult(printJSON, false, "", err.Error())
 	}
 
-	// AC-3: before polling, print the three announcement components.
+	// Before polling, print the three announcement components.
 	if !printJSON {
 		fmt.Printf("Verification email sent to: %s\n", email)
 		fmt.Println("Click the verification link in your email to continue.")

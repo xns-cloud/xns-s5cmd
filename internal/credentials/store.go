@@ -13,7 +13,7 @@ import (
 var ErrNoCredentials = errors.New("no XNS credentials found — run `xns auth login` to configure")
 
 // Profile holds S3 IAM credentials and account metadata for one named profile.
-// Schema AC-11: exactly 5 keys — endpoint, access_key_id, secret_access_key,
+// Schema: exactly 5 keys — endpoint, access_key_id, secret_access_key,
 // cost_center_id, muse_token.
 type Profile struct {
 	Endpoint        string `json:"endpoint"`
@@ -23,7 +23,7 @@ type Profile struct {
 	MuseToken       string `json:"muse_token"`
 }
 
-// Credentials is the top-level structure for ~/.xns/credentials (JSON, AC-11).
+// Credentials is the top-level structure for ~/.xns/credentials (JSON).
 type Credentials struct {
 	Version       int                `json:"version"`
 	Profiles      map[string]Profile `json:"profiles"`
@@ -275,7 +275,7 @@ func parse(data []byte) (*Credentials, error) {
 	return &creds, nil
 }
 
-// validate enforces the AC-11 schema invariants.
+// validate enforces the schema invariants.
 func validate(creds *Credentials) error {
 	if creds.Version != 1 {
 		return fmt.Errorf("unsupported credentials version %d (expected 1)", creds.Version)
@@ -299,7 +299,7 @@ func validate(creds *Credentials) error {
 
 // validateProfile checks that all 5 required keys are present in a profile.
 // muse_token may be empty; endpoint/access_key_id/secret_access_key are required
-// for S3 operations but are allowed to be empty at register-time (AC-5).
+// for S3 operations but are allowed to be empty at register-time.
 func validateProfile(name string, p *Profile) error {
 	// The 5-key schema requirement: all keys must be present in JSON (marshalling
 	// guarantees this since Profile has json tags). Validate structural invariants only.
