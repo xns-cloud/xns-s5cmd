@@ -28,7 +28,7 @@ const (
 
 var app = &cli.App{
 	Name:                 appName,
-	Usage:                "Blazing fast S3 and local filesystem execution tool",
+	Usage:                "the command-line tool for XNS storage",
 	EnableBashCompletion: true,
 	Flags: []cli.Flag{
 		&cli.BoolFlag{
@@ -242,7 +242,7 @@ func isXNSNativeCommand(name string) bool {
 // Returns (profile, consumed=true) when the flags resolve to an XNS store
 // profile that the caller should inject; (nil, consumed=false) when the flags
 // don't concern the XNS store (genuine AWS INI file, or no flags) and the
-// inherited s5cmd behavior should proceed untouched. A file that is
+// inherited xns behavior should proceed untouched. A file that is
 // JSON-shaped but unreadable as XNS credentials is a hard error — it must
 // never fall through to the INI parser (beta feedback #1: INIParseError).
 func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile, bool, error) {

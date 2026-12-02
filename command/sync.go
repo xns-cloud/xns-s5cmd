@@ -156,7 +156,7 @@ func NewSync(c *cli.Context) Sync {
 	}
 }
 
-// Run compares files, plans necessary s5cmd commands to execute
+// Run compares files, plans necessary xns commands to execute
 // and executes them in order to sync source to destination.
 func (s Sync) Run(c *cli.Context) error {
 	srcurl, err := url.New(s.src, url.WithRaw(s.raw))
