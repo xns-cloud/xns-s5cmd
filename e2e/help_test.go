@@ -31,7 +31,7 @@ func TestHelpIsOurs(t *testing.T) {
 	})
 
 	t.Run("no other tool or removed option", func(t *testing.T) {
-		var helps [][]string
+		helps := [][]string{{"--help"}}
 		for _, c := range command.Commands() {
 			helps = append(helps, []string{c.Name, "--help"})
 			for _, sub := range c.Subcommands {
