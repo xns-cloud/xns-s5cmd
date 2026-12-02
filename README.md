@@ -41,13 +41,14 @@ curl -fLO https://releases.xns.tech/xns-cli/release/darwin-arm64/xns
 curl -fLO https://releases.xns.tech/xns-cli/release/darwin-arm64/xns.sha256
 shasum -a 256 -c xns.sha256
 chmod +x xns
-xattr -d com.apple.quarantine ./xns
+xattr -d com.apple.quarantine ./xns 2>/dev/null || true
 ./xns version
 ```
 
-Both macOS files are not signed yet, so macOS blocks them on first run; the
-`xattr` line above clears that block (or right-click the file in Finder and
-choose Open). See [KNOWN-GAP.md](KNOWN-GAP.md).
+Both macOS files are not signed yet, so macOS blocks them on first run when
+they were downloaded with a browser. The `xattr` line above clears the block
+a browser download sets and does nothing otherwise (or right-click the file
+in Finder and choose Open). See [KNOWN-GAP.md](KNOWN-GAP.md).
 
 On Windows, in a Command Prompt or PowerShell, download both files, print the
 file's checksum and compare it with the hex at the start of `xns.exe.sha256`;
@@ -58,7 +59,7 @@ curl.exe -fLO https://releases.xns.tech/xns-cli/release/windows-amd64/xns.exe
 curl.exe -fLO https://releases.xns.tech/xns-cli/release/windows-amd64/xns.exe.sha256
 certutil -hashfile xns.exe SHA256
 type xns.exe.sha256
-xns.exe version
+.\xns.exe version
 ```
 
 Move the file to a folder on your `PATH` to run it as `xns` from anywhere.
