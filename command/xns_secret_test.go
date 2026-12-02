@@ -478,6 +478,33 @@ func TestReadSecretPromptNothingEntered(t *testing.T) {
 	}
 }
 
+func TestReadSecretPromptCtrlZIsNothingGiven(t *testing.T) {
+	for name, typed := range map[string]string{"lone Ctrl-Z": "\x1a", "Ctrl-Z after text": "ab\x1a"} {
+		t.Run(name, func(t *testing.T) {
+			clearSecretEnv(t)
+			useTerminal(t, true, entry{text: typed})
+			srv := newCountingServer(t, nil)
+			path := filepath.Join(t.TempDir(), "c.json")
+			if err := os.WriteFile(path, []byte(promptTestFile), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+				"--access-key", "AK1", "--credentials-file", path)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != "Secret key: \n"+secretKeySentence+"\n" {
+				t.Errorf("stderr = %q, want the prompt then the secret-key sentence", res.errOut)
+			}
+			if data, _ := os.ReadFile(path); string(data) != promptTestFile {
+				t.Error("credentials file changed")
+			}
+		})
+	}
+}
+
 // helpLineBans are the old secret options; none may appear in help.
 var helpLineBans = []*regexp.Regexp{
 	regexp.MustCompile(`--secret-key[ ,=]`),

@@ -2,6 +2,7 @@ package command
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -188,6 +189,13 @@ func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 		// The no-echo read swallows the Enter; end the prompt line here.
 		fmt.Fprintln(out)
 		if r.err != nil || len(r.entry) == 0 {
+			return "", errPromptNothing
+		}
+		// DECISION: an entry holding Ctrl-Z (0x1A), anywhere in it, is
+		// nothing given. On Windows, Ctrl-Z then Enter ends input but the
+		// no-echo read keeps the byte; a secret never holds it, and refusing
+		// keeps a working profile from being overwritten.
+		if bytes.IndexByte(r.entry, 0x1a) >= 0 {
 			return "", errPromptNothing
 		}
 		return string(r.entry), nil
