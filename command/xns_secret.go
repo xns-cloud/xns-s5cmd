@@ -1,0 +1,195 @@
+package command
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/urfave/cli/v2"
+	"golang.org/x/term"
+)
+
+// secretSpec describes one secret the tool asks for and the three ways it can
+// be given: standard input when its switch is set, an environment variable,
+// or a prompt that does not echo.
+type secretSpec struct {
+	stdinSwitch  string
+	env          string
+	prompt       string
+	nothingGiven string
+	// trimTrailingBlanks removes trailing spaces and tabs from a line read
+	// from standard input (a Windows `echo <secret> | xns ...` adds a space
+	// before the line end). Passwords keep every space.
+	trimTrailingBlanks bool
+}
+
+var (
+	secretKeySpec = secretSpec{
+		stdinSwitch:        "secret-key-stdin",
+		env:                "AWS_SECRET_ACCESS_KEY",
+		prompt:             "Secret key: ",
+		nothingGiven:       "No secret key given: pipe it in with --secret-key-stdin, set AWS_SECRET_ACCESS_KEY, or run in a terminal to be asked for it.",
+		trimTrailingBlanks: true,
+	}
+	museTokenSpec = secretSpec{
+		stdinSwitch:        "muse-token-stdin",
+		env:                "XNS_MUSE_TOKEN",
+		prompt:             "Muse token: ",
+		nothingGiven:       "No Muse token given: pipe it in with --muse-token-stdin, set XNS_MUSE_TOKEN, or run in a terminal to be asked for it.",
+		trimTrailingBlanks: true,
+	}
+	passwordSpec = secretSpec{
+		stdinSwitch:  "password-stdin",
+		env:          "XNS_PASSWORD",
+		prompt:       "Password: ",
+		nothingGiven: "No password given: pipe it in with --password-stdin, set XNS_PASSWORD, or run in a terminal to be asked for it.",
+	}
+)
+
+const (
+	passwordRepeatPrompt = "Repeat password: "
+	passwordMismatch     = "The passwords do not match."
+)
+
+// oldSecretOptions are the options that took a secret on the command line.
+// They stay defined (hidden) for one release so that using one prints how to
+// give the secret now, instead of an unknown-option error.
+var oldSecretOptions = []struct {
+	names    []string
+	sentence string
+}{
+	{
+		names:    []string{"secret-key", "secret-key-id"},
+		sentence: "--secret-key is no longer accepted: give the secret key with --secret-key-stdin, the AWS_SECRET_ACCESS_KEY variable, or at the prompt.",
+	},
+	{
+		names:    []string{"muse-token", "token"},
+		sentence: "--muse-token is no longer accepted: give the token with --muse-token-stdin, the XNS_MUSE_TOKEN variable, or at the prompt.",
+	},
+	{
+		names:    []string{"password"},
+		sentence: "--password is no longer accepted: give the password with --password-stdin, the XNS_PASSWORD variable, or at the prompt.",
+	},
+}
+
+// Terminal access, replaced in tests.
+var (
+	secretStdin io.Reader = os.Stdin
+	promptOut             = func() io.Writer { return os.Stderr }
+
+	stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+	readNoEcho      = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
+	termGetState    = func() (*term.State, error) { return term.GetState(int(os.Stdin.Fd())) }
+	termRestore     = func(state *term.State) error { return term.Restore(int(os.Stdin.Fd()), state) }
+)
+
+// errPromptCancelled is returned when the command is interrupted at a prompt.
+// The terminal is already restored and a newline written; the caller exits 1
+// without printing anything else.
+var errPromptCancelled = errors.New("interrupted at the prompt")
+
+// errPromptNothing is an empty entry, end of input or a read error at a prompt.
+var errPromptNothing = errors.New("nothing entered")
+
+// refuseOldOptions prints the sentence for the first old secret option that
+// was given, whatever its value, and returns an exit-1 error. It prints on
+// stderr in plain and --json mode alike. It returns nil when none was given.
+func refuseOldOptions(c *cli.Context) error {
+	for _, old := range oldSecretOptions {
+		for _, name := range old.names {
+			if c.IsSet(name) {
+				fmt.Fprintln(os.Stderr, old.sentence)
+				return cli.Exit("", 1)
+			}
+		}
+	}
+	return nil
+}
+
+// readSecret returns the secret described by spec, taken from standard input
+// when useStdin is set, else from its environment variable when that is not
+// empty, else from a no-echo prompt when a terminal is attached. prompted
+// reports whether it came from the prompt. When nothing is given the error's
+// text is the spec's sentence; errPromptCancelled means the command was
+// interrupted at the prompt. The secret itself never appears in an error.
+func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret string, prompted bool, err error) {
+	if useStdin {
+		// DECISION: the switch names the only source; an empty first line or
+		// no input is nothing given and does not fall through to the
+		// variable or the prompt.
+		line := readFirstLine(secretStdin, spec.trimTrailingBlanks)
+		if line == "" {
+			return "", false, errors.New(spec.nothingGiven)
+		}
+		return line, false, nil
+	}
+	if v := os.Getenv(spec.env); v != "" {
+		return v, false, nil
+	}
+	if !stdinIsTerminal() {
+		return "", false, errors.New(spec.nothingGiven)
+	}
+	s, err := promptNoEcho(ctx, spec.prompt)
+	if errors.Is(err, errPromptCancelled) {
+		return "", true, err
+	}
+	if err != nil {
+		return "", true, errors.New(spec.nothingGiven)
+	}
+	return s, true, nil
+}
+
+// readFirstLine returns the first line of r with its \r\n or \n removed and,
+// when trimBlanks is set, its trailing spaces and tabs.
+func readFirstLine(r io.Reader, trimBlanks bool) string {
+	line, _ := bufio.NewReader(r).ReadString('\n')
+	if strings.HasSuffix(line, "\n") {
+		line = strings.TrimSuffix(line, "\n")
+		line = strings.TrimSuffix(line, "\r")
+	}
+	if trimBlanks {
+		line = strings.TrimRight(line, " \t")
+	}
+	return line
+}
+
+// promptNoEcho writes prompt to stderr and reads one entry without echo. The
+// read races the command's context: main turns Ctrl-C into a cancelled
+// context instead of ending the process, so a blocking read alone would hang
+// with echo off. On cancel the terminal state saved before the read is
+// restored once, a newline is written and errPromptCancelled returned.
+func promptNoEcho(ctx context.Context, prompt string) (string, error) {
+	out := promptOut()
+	fmt.Fprint(out, prompt)
+	state, stateErr := termGetState()
+
+	type result struct {
+		entry []byte
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		entry, err := readNoEcho()
+		done <- result{entry, err}
+	}()
+
+	select {
+	case <-ctx.Done():
+		if stateErr == nil {
+			termRestore(state) //nolint:errcheck
+		}
+		fmt.Fprintln(out)
+		return "", errPromptCancelled
+	case r := <-done:
+		// The no-echo read swallows the Enter; end the prompt line here.
+		fmt.Fprintln(out)
+		if r.err != nil || len(r.entry) == 0 {
+			return "", errPromptNothing
+		}
+		return string(r.entry), nil
+	}
+}

@@ -2,6 +2,7 @@ package command
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -16,6 +17,19 @@ const registerDoneMessage = "Account created. No keys were saved. To get keys, o
 	"go to Identity & Access, Users, Create User, then run: " +
 	"xns auth login --endpoint <your Relayer address> --access-key <your access key>"
 
+// registerDescription is the help text of `xns register`. It never shows a
+// password typed into a command.
+const registerDescription = `The account password is taken from the first of:
+   - standard input, with --password-stdin (first line only; spaces are kept)
+   - the XNS_PASSWORD variable, when set and not empty
+   - a prompt on the terminal, asked twice, without echo
+
+   > xns register --endpoint https://console.xns.tech --email you@example.com
+   > printf '%s\n' "$XNS_NEW_PASSWORD" | xns register --endpoint https://console.xns.tech --email you@example.com --password-stdin
+
+Once the email is confirmed, the done message prints the next step: get keys from your
+Relayer dashboard (Identity & Access, Users, Create User) and run xns auth login.`
+
 // registerResult is the --json output shape for xns register.
 type registerResult struct {
 	Success bool   `json:"success"`
@@ -27,10 +41,11 @@ type registerResult struct {
 // NewRegisterCommand returns the `xns register` command (AC-3/AC-4/AC-5).
 func NewRegisterCommand() *cli.Command {
 	return &cli.Command{
-		Name:      "register",
-		HelpName:  "register",
-		Usage:     "create a new XNS account and configure credentials",
-		ArgsUsage: " ",
+		Name:        "register",
+		HelpName:    "register",
+		Usage:       "create a new XNS account and configure credentials",
+		ArgsUsage:   " ",
+		Description: registerDescription,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "json",
@@ -46,10 +61,15 @@ func NewRegisterCommand() *cli.Command {
 				Usage:    "account email address",
 				Required: true,
 			},
+			&cli.BoolFlag{
+				Name:  "password-stdin",
+				Usage: "read the account password from the first line of standard input",
+			},
+			// Old password option: hidden and refused for one release, so
+			// that using it prints how to give the password now.
 			&cli.StringFlag{
-				Name:     "password",
-				Usage:    "account password",
-				Required: true,
+				Name:   "password",
+				Hidden: true,
 			},
 			&cli.StringFlag{
 				Name:  "first-name",
@@ -65,17 +85,41 @@ func NewRegisterCommand() *cli.Command {
 }
 
 func runRegister(c *cli.Context) error {
+	if err := refuseOldOptions(c); err != nil {
+		return err
+	}
 	printJSON := jsonFromContext(c)
 	endpoint := c.String("endpoint")
 	email := c.String("email")
-	password := c.String("password")
 	firstName := c.String("first-name")
 	lastName := c.String("last-name")
+
+	password, prompted, err := readSecret(c.Context, c.Bool("password-stdin"), passwordSpec)
+	if errors.Is(err, errPromptCancelled) {
+		return cli.Exit("", 1)
+	}
+	if err != nil {
+		return emitRegisterResult(printJSON, false, "", err.Error())
+	}
+	if prompted {
+		repeat, err := promptNoEcho(c.Context, passwordRepeatPrompt)
+		if errors.Is(err, errPromptCancelled) {
+			return cli.Exit("", 1)
+		}
+		// DECISION: an empty, ended or failed repeat entry is nothing given,
+		// like the first entry.
+		if err != nil {
+			return emitRegisterResult(printJSON, false, "", passwordSpec.nothingGiven)
+		}
+		if repeat != password {
+			return emitRegisterResult(printJSON, false, "", passwordMismatch)
+		}
+	}
 
 	client := register.NewClient(endpoint)
 
 	// Step 1: call POST /api/auth/register
-	_, _, err := client.Register(c.Context, register.RegisterRequest{
+	_, _, err = client.Register(c.Context, register.RegisterRequest{
 		Email:     email,
 		Password:  password,
 		FirstName: firstName,
