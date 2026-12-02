@@ -1,4 +1,4 @@
-// Package e2e contains tests that run against a real s5cmd binary,
+// Package e2e contains tests that run against a real xns binary,
 // compiled on the fly at the start of the test run.
 package e2e
 
@@ -153,7 +153,7 @@ func setup(t *testing.T, options ...option) (*s3.S3, func(...string) icmd.Cmd) {
 		endpoint = server(t, testdir, opts)
 	}
 
-	// one of the tests check if s5cmd correctly fails when an incorrect endpoint is given.
+	// one of the tests check if xns correctly fails when an incorrect endpoint is given.
 	// if test specified an endpoint url, then try to use that url.
 	if opts.endpointURL != "" {
 		endpoint = opts.endpointURL

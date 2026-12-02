@@ -1,4 +1,4 @@
-// Package e2e includes end-to-end testing of s5cmd commands.
+// Package e2e includes end-to-end testing of xns commands.
 //
 // All test cases include a comment for which test cases are covered in the
 // following format:
@@ -1220,7 +1220,7 @@ func TestCopyDirToS3(t *testing.T) {
 	srcpath = filepath.ToSlash(srcpath)
 	dstpath := fmt.Sprintf("s3://%v/", bucket)
 
-	// this command ('s5cmd cp dir/ s3://bucket/') will run in 'walk' mode,
+	// this command ('xns cp dir/ s3://bucket/') will run in 'walk' mode,
 	// which is different than 'glob' mode.
 	cmd := s5cmd("cp", workdir.Path()+"/", dstpath)
 	result := icmd.RunCmd(cmd)
@@ -1311,7 +1311,7 @@ func TestFlattenCopyDirToS3(t *testing.T) {
 	srcpath = filepath.ToSlash(srcpath)
 	dstpath := fmt.Sprintf("s3://%v/", bucket)
 
-	// this command ('s5cmd cp dir/ s3://bucket/') will run in 'walk' mode,
+	// this command ('xns cp dir/ s3://bucket/') will run in 'walk' mode,
 	// which is different than 'glob' mode.
 	cmd := s5cmd("cp", "--flatten", workdir.Path()+"/", dstpath)
 	result := icmd.RunCmd(cmd)
@@ -3149,7 +3149,7 @@ func TestCopyMultipleLocalNestedFilesToS3(t *testing.T) {
 	//   └─c
 	//     └─file2.txt
 	//
-	// after `s5cmd cp * s3://bucket/prefix/`, expect:
+	// after `xns cp * s3://bucket/prefix/`, expect:
 	//
 	// prefix
 	//  ├─a

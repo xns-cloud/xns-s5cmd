@@ -161,7 +161,7 @@ func TestDiskUsageMissingObject(t *testing.T) {
 	cmd := s5cmd("du", "s3://"+bucket+"/non-existent-file")
 	result := icmd.RunCmd(cmd)
 
-	// s5cmd returns 0 if given object is not found
+	// xns returns 0 if given object is not found
 	result.Assert(t, icmd.Success)
 
 	assertLines(t, result.Stdout(), map[int]compareFunc{

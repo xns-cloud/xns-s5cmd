@@ -220,13 +220,13 @@ func TestCompletionFlag(t *testing.T) {
 		},
 		/*
 			Question marks and asterisk are thought to be wildcard (special charactes)
-			by the s5cmd so when they're given s5cmd's behavior changes.
+			by xns so when they're given xns's behavior changes.
 
-			When asterisk is given s5cmd also matches the keys with literal '*' as well as
+			When asterisk is given xns also matches the keys with literal '*' as well as
 			all keys that match the URL'S regexp. So the completions with '*' accidentally include the
 			keys that contains '*' while the shell scripts filter out those that does not have '*'s.
 
-			On the other hand when the question mark is given then s5cmd do not list keys
+			On the other hand when the question mark is given then xns does not list keys
 			if it is the last character. Because the ? represent a single character and
 			it is not expanded to complete remaining of the key.
 		*/
