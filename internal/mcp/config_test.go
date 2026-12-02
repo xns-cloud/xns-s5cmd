@@ -3,7 +3,6 @@ package mcp
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -95,65 +94,57 @@ func TestNoEnvBlock(t *testing.T) {
 	}
 }
 
-// TestNodePreflightAbsent: CheckNodeVersion returns error when node is not in PATH.
-func TestNodePreflightAbsent(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		// node truly not installed — verify the error message.
-		err := CheckNodeVersion()
-		if err == nil {
-			t.Fatal("expected error when node absent")
+// nodeTooOldMessage is what CheckNodeVersion says whenever it refuses.
+const nodeTooOldMessage = "xns mcp install requires Node.js 24 or newer. Install from https://nodejs.org and re-run"
+
+// stubNode makes PATH hold only a folder with a `node` that prints version.
+func stubNode(t *testing.T, version string) {
+	t.Helper()
+	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(dir, "node.bat"), []byte("@echo "+version+"\r\n"), 0755); err != nil {
+			t.Fatal(err)
 		}
-		if !strings.Contains(err.Error(), "Node.js 20+") {
-			t.Errorf("expected Node.js 20+ in message, got: %v", err)
+	} else {
+		if err := os.WriteFile(filepath.Join(dir, "node"), []byte("#!/bin/sh\necho "+version+"\n"), 0755); err != nil {
+			t.Fatal(err)
 		}
-		return
 	}
-	t.Skip("node is installed — cannot test absent case without PATH manipulation")
+	t.Setenv("PATH", dir)
 }
 
-// TestNodePreflightOldVersion: CheckNodeVersion with a stubbed old node.
-func TestNodePreflightOldVersion(t *testing.T) {
-	// Create a stub node that returns "v18.20.0".
-	dir := t.TempDir()
-	stub := filepath.Join(dir, "node")
-	if runtime.GOOS == "windows" {
-		stub = filepath.Join(dir, "node.bat")
-		os.WriteFile(stub, []byte("@echo v18.20.0\n"), 0755)
-	} else {
-		os.WriteFile(stub, []byte("#!/bin/sh\necho v18.20.0\n"), 0755)
-	}
-
-	// Prepend stub dir to PATH.
-	origPath := os.Getenv("PATH")
-	os.Setenv("PATH", dir+string(os.PathListSeparator)+origPath)
-	t.Cleanup(func() { os.Setenv("PATH", origPath) })
-
-	err := CheckNodeVersion()
-	if err == nil {
-		t.Fatal("expected error for node v18")
-	}
-	if !strings.Contains(err.Error(), "Node.js 20+") {
-		t.Errorf("expected Node.js 20+ in error, got: %v", err)
-	}
-}
-
-// TestNodePreflightV20: CheckNodeVersion with a stub node v20 returns nil.
-func TestNodePreflightV20(t *testing.T) {
-	dir := t.TempDir()
-	stub := filepath.Join(dir, "node")
-	if runtime.GOOS == "windows" {
-		stub = filepath.Join(dir, "node.bat")
-		os.WriteFile(stub, []byte("@echo v20.11.0\n"), 0755)
-	} else {
-		os.WriteFile(stub, []byte("#!/bin/sh\necho v20.11.0\n"), 0755)
-	}
-
-	origPath := os.Getenv("PATH")
-	os.Setenv("PATH", dir+string(os.PathListSeparator)+origPath)
-	t.Cleanup(func() { os.Setenv("PATH", origPath) })
+// TestNodePreflightV24: a node of version 24 passes the check.
+func TestNodePreflightV24(t *testing.T) {
+	stubNode(t, "v24.0.0")
 
 	if err := CheckNodeVersion(); err != nil {
-		t.Errorf("expected nil for node v20, got: %v", err)
+		t.Errorf("expected nil for node v24.0.0, got: %v", err)
+	}
+}
+
+// TestNodePreflightRefused: an absent node, or one older than 24, is refused
+// with the one sentence naming Node.js 24.
+func TestNodePreflightRefused(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+	}{
+		{"v23", func(t *testing.T) { stubNode(t, "v23.11.0") }},
+		{"v20", func(t *testing.T) { stubNode(t, "v20.11.0") }},
+		{"absent", func(t *testing.T) { t.Setenv("PATH", t.TempDir()) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setup(t)
+
+			err := CheckNodeVersion()
+			if err == nil {
+				t.Fatalf("expected an error for node %s", tc.name)
+			}
+			if err.Error() != nodeTooOldMessage {
+				t.Errorf("got %q, want %q", err.Error(), nodeTooOldMessage)
+			}
+		})
 	}
 }
 
