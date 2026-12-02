@@ -1304,6 +1304,44 @@ func TestSignInAndSignUpRefuseArguments(t *testing.T) {
 	}
 }
 
+func TestSignInAndSignUpUsageErrorHidesValue(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		value    string
+		sentence string
+	}{
+		{"auth login", []string{"auth", "login", "--access-key", "AK1", "--secret-key-stdin=SK-value"},
+			"SK-value", "Incorrect Usage. See 'xns auth login --help'."},
+		{"register", []string{"register", "--email", "a@example.com", "--password-stdin=Pw-value"},
+			"Pw-value", "Incorrect Usage. See 'xns register --help'."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			useTerminal(t, false)
+			fd := newFakeDashboard(t)
+			overrideHomeAuth(t, t.TempDir())
+			args := append(append([]string(nil), tc.args...), "--endpoint", fd.URL)
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if strings.Contains(res.out+res.errOut, tc.value) {
+				t.Error("the usage error prints the option's value")
+			}
+			if res.errOut != tc.sentence+"\n" {
+				t.Errorf("stderr = %q, want %q", strings.ReplaceAll(res.errOut, tc.value, "<value>"), tc.sentence)
+			}
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
 func TestAuthLoginOldOptionBeforeNewWay(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -106,6 +106,17 @@ var errPromptCanceled = errors.New("interrupted at the prompt")
 // errPromptNothing is an empty entry, end of input or a read error at a prompt.
 var errPromptNothing = errors.New("nothing entered")
 
+// secretUsageError returns an OnUsageError for a command that takes secrets.
+// DECISION: it prints one fixed sentence naming the command's help and never
+// the parser's text, which quotes the value given (--secret-key-stdin=<value>
+// would print the secret).
+func secretUsageError(command string) cli.OnUsageErrorFunc {
+	return func(*cli.Context, error, bool) error {
+		fmt.Fprintf(os.Stderr, "Incorrect Usage. See 'xns %s --help'.\n", command)
+		return cli.Exit("", 1)
+	}
+}
+
 // refuseArguments refuses any positional argument: the flag parser stops at
 // the first one, so every option after it would go unchecked. It prints on
 // stderr in plain and --json mode alike and returns an exit-1 error.

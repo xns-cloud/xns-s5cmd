@@ -70,11 +70,12 @@ func NewAuthCommand() *cli.Command {
 
 func newAuthLoginCommand() *cli.Command {
 	return &cli.Command{
-		Name:        "login",
-		HelpName:    "auth login",
-		Usage:       "configure XNS credentials",
-		ArgsUsage:   " ",
-		Description: authLoginDescription,
+		Name:         "login",
+		HelpName:     "auth login",
+		Usage:        "configure XNS credentials",
+		ArgsUsage:    " ",
+		Description:  authLoginDescription,
+		OnUsageError: secretUsageError("auth login"),
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "json",

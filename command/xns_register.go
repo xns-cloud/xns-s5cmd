@@ -41,11 +41,12 @@ type registerResult struct {
 // NewRegisterCommand returns the `xns register` command (AC-3/AC-4/AC-5).
 func NewRegisterCommand() *cli.Command {
 	return &cli.Command{
-		Name:        "register",
-		HelpName:    "register",
-		Usage:       "create a new XNS account and configure credentials",
-		ArgsUsage:   " ",
-		Description: registerDescription,
+		Name:         "register",
+		HelpName:     "register",
+		Usage:        "create a new XNS account and configure credentials",
+		ArgsUsage:    " ",
+		Description:  registerDescription,
+		OnUsageError: secretUsageError("register"),
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
 				Name:  "json",
