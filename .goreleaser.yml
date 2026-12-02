@@ -13,14 +13,13 @@ builds:
     goos:
       - linux
       - darwin
+      - windows
     goarch:
       - amd64
       - arm64
     ignore:
-      - goos: linux
+      - goos: windows
         goarch: arm64
-      - goos: darwin
-        goarch: amd64
 
 archives:
   - name_template: 'xns_{{ .Version }}_{{ .Os }}-{{ .Arch }}'

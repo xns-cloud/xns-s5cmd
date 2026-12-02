@@ -19,10 +19,11 @@ OIDC, eliminating the operator key-copy step entirely. This requires:
 
 Branch A is the GA credential setup story. Branch B is the documented alpha exception.
 
-## darwin-arm64 Gatekeeper (RF-E10-4)
+## macOS Gatekeeper (darwin-amd64 and darwin-arm64)
 
-The darwin-arm64 binary released via CI is **unsigned** (code signing deferred
-post-alpha). On first run macOS Gatekeeper will quarantine the binary:
+Both macOS files, darwin-amd64 (Intel) and darwin-arm64 (Apple silicon), are
+**unsigned** until they are signed and notarized. On first run macOS
+Gatekeeper will quarantine the file:
 
 > "xns" cannot be opened because Apple cannot check it for malicious software.
 
@@ -32,14 +33,12 @@ xattr -d com.apple.quarantine ./xns
 ```
 Or right-click → Open in Finder.
 
-Code signing is planned before GA release.
+## Release files
 
-## AC-12 / CI Release Publish — Resolved (D3)
-
-Resolved by decision D3: the CI `release-build` job (tag-gated) builds both
-platforms (linux-amd64, darwin-arm64), produces archives and `SHA256SUMS` via
-goreleaser, and exits without uploading. Upload to `releases.scpri.me/xns-cli/`
-is performed by the operator via `deploy.py publish-cli`. RF-E10-2 is closed.
+Each release is published on `releases.xns.tech` for five platforms, all five
+together: linux-amd64, linux-arm64, darwin-amd64, darwin-arm64 and
+windows-amd64. The Windows file (`xns.exe`) is signed. Each file has a
+`.sha256` checksum file beside it.
 
 ## Branch A / ES-3 Billing-Card Deferred
 

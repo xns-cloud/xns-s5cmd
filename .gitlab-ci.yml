@@ -47,6 +47,68 @@ build-darwin-arm64:
     - tags
     - branches
 
+build-linux-arm64:
+  stage: build
+  variables:
+    GOOS: linux
+    GOARCH: arm64
+    CGO_ENABLED: "0"
+  script:
+    - go build -ldflags "-s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version=${CI_COMMIT_TAG:-snapshot} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=${CI_COMMIT_SHORT_SHA}" -o dist/linux-arm64/xns .
+  artifacts:
+    paths:
+      - dist/linux-arm64/xns
+  only:
+    - tags
+    - branches
+
+build-darwin-amd64:
+  stage: build
+  variables:
+    GOOS: darwin
+    GOARCH: amd64
+    CGO_ENABLED: "0"
+  script:
+    - go build -ldflags "-s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version=${CI_COMMIT_TAG:-snapshot} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=${CI_COMMIT_SHORT_SHA}" -o dist/darwin-amd64/xns .
+  artifacts:
+    paths:
+      - dist/darwin-amd64/xns
+  only:
+    - tags
+    - branches
+
+build-windows-amd64:
+  stage: build
+  variables:
+    GOOS: windows
+    GOARCH: amd64
+    CGO_ENABLED: "0"
+  script:
+    - go build -ldflags "-s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version=${CI_COMMIT_TAG:-snapshot} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=${CI_COMMIT_SHORT_SHA}" -o dist/windows-amd64/xns.exe .
+  artifacts:
+    paths:
+      - dist/windows-amd64/xns.exe
+  only:
+    - tags
+    - branches
+
+# cross-check: the test job compiles code and tests for linux/amd64 only, so
+# this type-checks code and tests (go vet) and builds the binary for every
+# other published platform, so a break on one of them fails the pipeline.
+cross-check:
+  stage: test
+  script:
+    - |
+      set -e
+      for p in linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+        echo "== ${p}"
+        GOOS=${p%/*} GOARCH=${p#*/} CGO_ENABLED=0 go vet -mod=vendor ./...
+        GOOS=${p%/*} GOARCH=${p#*/} CGO_ENABLED=0 go build -mod=vendor -o /dev/null .
+      done
+  only:
+    - branches
+    - merge_requests
+
 # release-build: tag-only job that builds both platforms, produces archives and
 # SHA256SUMS, and exits. No upload step — publish is handled by the operator
 # via `deploy.py publish-cli` (decision D3). Version is stamped from the git
@@ -65,3 +127,16 @@ release-build:
       - dist/
   only:
     - tags
+
+# goreleaser-snapshot: builds the release configuration on every branch, with
+# the same pinned goreleaser as release-build, so a broken release build is
+# found before merge instead of at tag time. Builds only; nothing is uploaded.
+goreleaser-snapshot:
+  stage: build
+  script:
+    - curl -sL https://goreleaser.com/static/run | VERSION=v2.16.0 bash -s -- build --snapshot --clean
+  artifacts:
+    paths:
+      - dist/
+  only:
+    - branches
