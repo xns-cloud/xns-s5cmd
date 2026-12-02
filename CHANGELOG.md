@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v0.3.0] - 2026-12-02
 
 ### Added
 
@@ -22,6 +22,8 @@
 - `xns mcp install` requires Node.js 24.
 - The first line of `xns --help` now says `xns` is the command-line tool for
   XNS storage.
+- `xns version` on a build made without release flags (such as `go install`)
+  shows the module version and commit instead of `v0.0.0-dev`.
 
 ### Deprecated
 
@@ -47,6 +49,8 @@
   profile only when none exists.
 - `xns help` naming a command that does not exist now exits 1 instead of
   crashing.
+- The help for `xns register` no longer says it configures credentials; it
+  saves no keys.
 
 ## [v0.2.0] - 2026-10-09
 
