@@ -41,7 +41,7 @@ const (
 	deleteObjectsMax = 1000
 
 	// the key of the object metadata which is used to handle retry decision on NoSuchUpload error
-	metadataKeyRetryID = "s5cmd-upload-retry-id"
+	metadataKeyRetryID = "xns-upload-retry-id"
 )
 
 // Re-used AWS sessions dramatically improve performance.

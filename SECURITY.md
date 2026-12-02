@@ -17,9 +17,9 @@ reasonable window to ship a fix before disclosing publicly.
 ## Scope
 
 XNS-specific code (`command/xns_*.go`, the credential store, and the MCP
-integration) is in scope for this address. Issues in the upstream
-[s5cmd](https://github.com/peak/s5cmd) code this project is built on should
-also be reported here — we will coordinate upstream where appropriate.
+integration) is in scope for this address. Issues in the open-source code
+this project is built on should also be reported here; we will pass them on
+to its authors where appropriate.
 
 ## Supported versions
 
