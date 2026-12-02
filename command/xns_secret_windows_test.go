@@ -12,11 +12,13 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -58,9 +60,14 @@ type keyInputRecord struct {
 // consoleMu serializes the tests: a process has one console at a time.
 var consoleMu sync.Mutex
 
-// buildXNS builds the binary under test into a temporary folder.
+// buildXNS builds the binary under test into a temporary folder. When
+// XNS_TEST_BINARY names a prebuilt binary, that one is used instead, so the
+// cross-compiled test can run on a Windows machine without a Go toolchain.
 func buildXNS(t *testing.T) string {
 	t.Helper()
+	if prebuilt := os.Getenv("XNS_TEST_BINARY"); prebuilt != "" {
+		return prebuilt
+	}
 	exe := filepath.Join(t.TempDir(), "xns.exe")
 	cmd := exec.Command("go", "build", "-mod=vendor", "-o", exe, ".")
 	cmd.Dir = ".."
@@ -95,38 +102,83 @@ func acceptingListener(t *testing.T) string {
 // process is attached to. It reads the screen and writes keystrokes; close,
 // run at test cleanup, detaches and goes back to the parent console.
 type consoleSession struct {
-	t      *testing.T
-	cmd    *exec.Cmd
-	conin  windows.Handle
-	conot  windows.Handle
-	done   chan error
-	exited bool
-	sigs   chan os.Signal
+	t        *testing.T
+	process  windows.Handle
+	pid      uint32
+	conin    windows.Handle
+	conot    windows.Handle
+	done     chan uint32
+	exited   bool
+	exitCode uint32
+	sigs     chan os.Signal
 }
 
+// environmentBlock returns os.Environ() with env applied over it (a later
+// name wins, names compared without case) as a sorted UTF-16 environment
+// block for CreateProcess.
+func environmentBlock(env []string) *uint16 {
+	vars := map[string]string{}
+	for _, kv := range append(os.Environ(), env...) {
+		i := strings.Index(kv[1:], "=") + 1
+		if i <= 0 {
+			continue
+		}
+		vars[strings.ToUpper(kv[:i])] = kv
+	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var block []uint16
+	for _, k := range keys {
+		block = append(block, utf16.Encode([]rune(vars[k]))...)
+		block = append(block, 0)
+	}
+	block = append(block, 0)
+	return &block[0]
+}
+
+// newConsoleSession starts cmd.exe /c <line> in a new console. It uses
+// CreateProcess without STARTF_USESTDHANDLES so that cmd.exe and the command
+// get the new console's own input and output, as in a Command Prompt
+// (exec.Cmd would hand them the null device instead).
 func newConsoleSession(t *testing.T, env []string, line string) *consoleSession {
 	t.Helper()
 	consoleMu.Lock()
-	cmd := exec.Command("cmd.exe")
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine:       `cmd.exe /c "` + line + `"`,
-		CreationFlags: windows.CREATE_NEW_CONSOLE,
+	cmdLine, err := windows.UTF16PtrFromString(`cmd.exe /c "` + line + `"`)
+	if err != nil {
+		consoleMu.Unlock()
+		t.Fatalf("command line: %v", err)
 	}
-	cmd.Env = append(os.Environ(), env...)
-	if err := cmd.Start(); err != nil {
+	si := &windows.StartupInfo{}
+	si.Cb = uint32(unsafe.Sizeof(*si))
+	var pi windows.ProcessInformation
+	err = windows.CreateProcess(nil, cmdLine, nil, nil, false,
+		windows.CREATE_NEW_CONSOLE|windows.CREATE_UNICODE_ENVIRONMENT,
+		environmentBlock(env), nil, si, &pi)
+	if err != nil {
 		consoleMu.Unlock()
 		t.Fatalf("starting the console: %v", err)
 	}
-	s := &consoleSession{t: t, cmd: cmd, done: make(chan error, 1), sigs: make(chan os.Signal, 4)}
+	windows.CloseHandle(pi.Thread) //nolint:errcheck
+	s := &consoleSession{t: t, process: pi.Process, pid: pi.ProcessId,
+		done: make(chan uint32, 1), sigs: make(chan os.Signal, 4)}
 	t.Cleanup(s.close)
 	// Ctrl-C sent to the console reaches this process too once attached.
 	signal.Notify(s.sigs, os.Interrupt)
-	go func() { s.done <- cmd.Wait() }()
+	go func() {
+		var code uint32
+		if _, err := windows.WaitForSingleObject(pi.Process, windows.INFINITE); err == nil {
+			windows.GetExitCodeProcess(pi.Process, &code) //nolint:errcheck
+		}
+		s.done <- code
+	}()
 
 	procFreeConsole.Call() //nolint:errcheck
 	deadline := time.Now().Add(consoleTimeout)
 	for {
-		r, _, err := procAttachConsole.Call(uintptr(cmd.Process.Pid))
+		r, _, err := procAttachConsole.Call(uintptr(s.pid))
 		if r != 0 {
 			break
 		}
@@ -162,8 +214,10 @@ func (s *consoleSession) close() {
 	procAttachConsole.Call(uintptr(attachParent)) //nolint:errcheck
 	signal.Stop(s.sigs)
 	if !s.exited {
-		s.cmd.Process.Kill() //nolint:errcheck
+		windows.TerminateProcess(s.process, 1) //nolint:errcheck
+		<-s.done
 	}
+	windows.CloseHandle(s.process) //nolint:errcheck
 	consoleMu.Unlock()
 }
 
@@ -222,12 +276,12 @@ func (s *consoleSession) typeLine(text string) {
 func (s *consoleSession) wait() int {
 	s.t.Helper()
 	select {
-	case <-s.done:
+	case s.exitCode = <-s.done:
 		s.exited = true
 	case <-time.After(consoleTimeout):
 		s.t.Fatal("the command did not exit")
 	}
-	return s.cmd.ProcessState.ExitCode()
+	return int(s.exitCode)
 }
 
 func savedSecret(t *testing.T, path string) string {
