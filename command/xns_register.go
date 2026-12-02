@@ -85,6 +85,9 @@ func NewRegisterCommand() *cli.Command {
 }
 
 func runRegister(c *cli.Context) error {
+	if err := refuseArguments(c, "register"); err != nil {
+		return err
+	}
 	if err := refuseOldOptions(c); err != nil {
 		return err
 	}

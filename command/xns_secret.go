@@ -106,6 +106,18 @@ var errPromptCanceled = errors.New("interrupted at the prompt")
 // errPromptNothing is an empty entry, end of input or a read error at a prompt.
 var errPromptNothing = errors.New("nothing entered")
 
+// refuseArguments refuses any positional argument: the flag parser stops at
+// the first one, so every option after it would go unchecked. It prints on
+// stderr in plain and --json mode alike and returns an exit-1 error.
+// DECISION: the sentence gives only the count; an argument may be a secret.
+func refuseArguments(c *cli.Context, command string) error {
+	if n := c.Args().Len(); n > 0 {
+		fmt.Fprintf(os.Stderr, "%s takes no arguments: %d given.\n", command, n)
+		return cli.Exit("", 1)
+	}
+	return nil
+}
+
 // refuseOldOptions prints the sentence for the first old secret option that
 // was given, whatever its value, and returns an exit-1 error. It prints on
 // stderr in plain and --json mode alike. It returns nil when none was given.

@@ -1258,6 +1258,52 @@ func TestAuthLoginOtherRouteSwitchRefused(t *testing.T) {
 	}
 }
 
+func TestSignInAndSignUpRefuseArguments(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		sentence string
+	}{
+		{"auth login", []string{"auth", "login", "--endpoint", "", "stray", "--secret-key", "x"},
+			"auth login takes no arguments: 3 given."},
+		{"register", []string{"register", "--endpoint", "", "--email", "a@example.com", "stray"},
+			"register takes no arguments: 1 given."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			t.Setenv("XNS_MUSE_TOKEN", "tok-env")
+			t.Setenv("XNS_PASSWORD", "Pw-env")
+			ft := useTerminal(t, true, entry{text: "typed"}, entry{text: "typed"})
+			fd := newFakeDashboard(t)
+			home := t.TempDir()
+			overrideHomeAuth(t, home)
+			args := append([]string(nil), tc.args...)
+			for i, a := range args {
+				if a == "" {
+					args[i] = fd.URL
+				}
+			}
+
+			res := runXNS(t, context.Background(), args...)
+
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != tc.sentence+"\n" || strings.Contains(res.out, "stray") {
+				t.Errorf("stderr = %q, stdout = %q, want %q", res.errOut, res.out, tc.sentence)
+			}
+			if ft.readCount() != 0 {
+				t.Errorf("prompted %d times", ft.readCount())
+			}
+			if n := fd.connCount(); n != 0 {
+				t.Errorf("server saw %d connections, want 0", n)
+			}
+			assertNoFile(t, filepath.Join(home, ".xns", "credentials"))
+		})
+	}
+}
+
 func TestAuthLoginOldOptionBeforeNewWay(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -127,6 +127,9 @@ func newAuthLoginCommand() *cli.Command {
 }
 
 func runAuthLogin(c *cli.Context) error {
+	if err := refuseArguments(c, "auth login"); err != nil {
+		return err
+	}
 	if err := refuseOldOptions(c); err != nil {
 		return err
 	}
