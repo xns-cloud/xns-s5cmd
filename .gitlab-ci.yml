@@ -109,11 +109,10 @@ cross-check:
     - branches
     - merge_requests
 
-# release-build: tag-only job that builds both platforms, produces archives and
-# SHA256SUMS, and exits. No upload step — publish is handled by the operator
-# via `deploy.py publish-cli` (decision D3). Version is stamped from the git
-# tag via goreleaser ldflags ({{.Tag}} → version.Version); a tagged build
-# self-reports the tag via `xns version` (W1-AC3).
+# release-build: tag-only job that builds all five platforms, produces archives
+# and SHA256SUMS, and exits. No upload step — publishing is a separate operator
+# step. Version is stamped from the git tag via goreleaser ldflags ({{.Tag}} →
+# version.Version); a tagged build self-reports the tag via `xns version`.
 # VERSION pin: the run script otherwise downloads latest goreleaser — an
 # unpinned major bump is what broke the first v0.2.0-beta.1 run.
 # --skip=publish + `release.disable: true` (.goreleaser.yml) keep this
