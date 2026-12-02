@@ -119,6 +119,13 @@ func refuseOldOptions(c *cli.Context) error {
 // text is the spec's sentence; errPromptCanceled means the command was
 // interrupted at the prompt. The secret itself never appears in an error.
 func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret string, prompted bool, err error) {
+	if useStdin && stdinIsTerminal() {
+		// DECISION: with the switch given but standard input a terminal,
+		// the line is typed by a person: it is read through the same
+		// no-echo prompt (and, for the password, asked twice), never with
+		// an echoing line read.
+		return readAtPrompt(ctx, spec)
+	}
 	if useStdin {
 		// DECISION: the switch names the only source; an empty first line or
 		// no input is nothing given and does not fall through to the
@@ -135,6 +142,12 @@ func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret str
 	if !stdinIsTerminal() {
 		return "", false, errors.New(spec.nothingGiven)
 	}
+	return readAtPrompt(ctx, spec)
+}
+
+// readAtPrompt reads the secret at its no-echo prompt; anything but an entry
+// is the spec's sentence, or errPromptCanceled.
+func readAtPrompt(ctx context.Context, spec secretSpec) (secret string, prompted bool, err error) {
 	s, err := promptNoEcho(ctx, spec.prompt)
 	if errors.Is(err, errPromptCanceled) {
 		return "", true, err

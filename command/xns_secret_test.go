@@ -384,6 +384,26 @@ func TestReadSecretCanceledBeforePrompt(t *testing.T) {
 	assertNoFile(t, path)
 }
 
+func TestReadSecretStdinSwitchAtTerminalDoesNotEcho(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "SK-typed"})
+	stdin := setStdin(t, "SK-line\n")
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--secret-key-stdin", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	if res.errOut != "Secret key: \n" || ft.readCount() != 1 || stdin.read.Load() {
+		t.Errorf("not read through the no-echo prompt: reads %d, line read %v, stderr %q",
+			ft.readCount(), stdin.read.Load(), res.errOut)
+	}
+	checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, "SK-typed")
+}
+
 func TestReadSecretEmptyStdinIsNothingGiven(t *testing.T) {
 	for name, input := range map[string]string{"empty line": "\n", "no input": ""} {
 		t.Run(name, func(t *testing.T) {

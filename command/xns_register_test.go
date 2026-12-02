@@ -530,7 +530,8 @@ func runSignUp(t *testing.T, args ...string) (cmdResult, *signUpConsole) {
 
 func TestRegisterPasswordFromStdinDropsLineEnd(t *testing.T) {
 	clearSecretEnv(t)
-	ft := useTerminal(t, true, entry{text: "typed"}, entry{text: "typed"})
+	// Piped standard input is not a terminal.
+	ft := useTerminal(t, false, entry{text: "typed"}, entry{text: "typed"})
 	setStdin(t, "Pw-1\r\n")
 
 	res, sc := runSignUp(t, "--password-stdin")
