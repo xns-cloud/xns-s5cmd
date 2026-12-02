@@ -649,6 +649,12 @@ func TestLoginHelpShowsNoSecretOptions(t *testing.T) {
 			t.Errorf("help does not name %q", want)
 		}
 	}
+	// Storage commands skip the saved profile when AWS_ACCESS_KEY_ID alone
+	// is set, unless --profile or --credentials-file is given.
+	note := strings.Join(strings.Fields(login), " ")
+	if !strings.Contains(note, "skip the saved profile when AWS_ACCESS_KEY_ID is set, unless --profile or --credentials-file is given") {
+		t.Error("help does not give the AWS_ACCESS_KEY_ID note as storage commands apply it")
+	}
 	for _, line := range strings.Split(help, "\n") {
 		for _, ban := range helpLineBans {
 			if ban.MatchString(line) {

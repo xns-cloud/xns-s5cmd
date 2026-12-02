@@ -47,4 +47,9 @@ func TestReadmeSignInShowsNoSecretOptions(t *testing.T) {
 			t.Errorf("Quick Start step 1 does not name %q", want)
 		}
 	}
+	// Storage commands skip the saved profile when AWS_ACCESS_KEY_ID alone
+	// is set, unless --profile or --credentials-file is given.
+	if !strings.Contains(step1, "skip the saved profile (and its endpoint) when `AWS_ACCESS_KEY_ID` is set, unless `--profile` or `--credentials-file` is given") {
+		t.Error("Quick Start step 1 does not give the AWS_ACCESS_KEY_ID note as storage commands apply it")
+	}
 }

@@ -86,9 +86,11 @@ printf '%s\n' "$SECRET" | xns auth login --endpoint http://relayer.example.com:9
 ```
 
 Without `--secret-key-stdin`, `auth login` reads `AWS_SECRET_ACCESS_KEY` when
-it is set and not empty, without asking. Storage commands skip the saved
-profile (and its endpoint) when both `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY` are set, so unset them to use what `auth login` saved.
+it is set and not empty, without asking. Storage commands use
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` and skip the saved
+profile (and its endpoint) when `AWS_ACCESS_KEY_ID` is set, unless
+`--profile` or `--credentials-file` is given; unset it to use what
+`auth login` saved.
 
 An explicit port always wins. If you omit it, the default is scheme-aware:
 a bare hostname or `http://` URL gets `:9000` (the gateway's plain-HTTP S3

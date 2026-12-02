@@ -50,8 +50,8 @@ Without --access-key, the command signs in with a Muse token from the dashboard 
 from --muse-token-stdin, the XNS_MUSE_TOKEN variable or a prompt. The token is used once to
 fetch your keys and is not stored.
 
-When AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are both set, storage commands use them and
-skip the saved profile.`
+Storage commands use AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and skip the saved profile
+when AWS_ACCESS_KEY_ID is set, unless --profile or --credentials-file is given.`
 
 // NewAuthCommand returns the `xns auth` top-level command (AC-1/AC-2).
 func NewAuthCommand() *cli.Command {
