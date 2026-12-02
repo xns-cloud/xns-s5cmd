@@ -104,16 +104,24 @@ type fakeTerminal struct {
 	reads    int
 	restores int
 	restored *term.State
-	state    *term.State
-	// block, when set, makes every read wait until it is closed.
-	block chan struct{}
+	// state is the terminal state before any prompt; current is what the
+	// terminal holds now: a read switches it to echoOff, as a no-echo read
+	// leaves it.
+	state   *term.State
+	echoOff *term.State
+	current *term.State
+	// block, when set, makes every read after the first blockAfter reads
+	// wait until it is closed.
+	block      chan struct{}
+	blockAfter int
 	// readStarted receives once per read, after the prompt was written.
 	readStarted chan struct{}
 }
 
 func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal {
 	t.Helper()
-	ft := &fakeTerminal{entries: entries, state: new(term.State), readStarted: make(chan struct{}, 8)}
+	ft := &fakeTerminal{entries: entries, state: new(term.State), echoOff: new(term.State), readStarted: make(chan struct{}, 8)}
+	ft.current = ft.state
 	oldIs, oldRead, oldGet, oldRestore := stdinIsTerminal, readNoEcho, termGetState, termRestore
 	stdinIsTerminal = func() bool { return isTerminal }
 	readNoEcho = func() ([]byte, error) {
@@ -121,6 +129,10 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 		ft.reads++
 		n := ft.reads
 		block := ft.block
+		if n <= ft.blockAfter {
+			block = nil
+		}
+		ft.current = ft.echoOff
 		ft.mu.Unlock()
 		ft.readStarted <- struct{}{}
 		if block != nil {
@@ -133,12 +145,17 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 		e := ft.entries[n-1]
 		return []byte(e.text), e.err
 	}
-	termGetState = func() (*term.State, error) { return ft.state, nil }
+	termGetState = func() (*term.State, error) {
+		ft.mu.Lock()
+		defer ft.mu.Unlock()
+		return ft.current, nil
+	}
 	termRestore = func(s *term.State) error {
 		ft.mu.Lock()
 		defer ft.mu.Unlock()
 		ft.restores++
 		ft.restored = s
+		ft.current = s
 		return nil
 	}
 	t.Cleanup(func() {
@@ -306,6 +323,35 @@ func TestReadSecretCtrlCAtPrompt(t *testing.T) {
 	assertNoFile(t, path)
 	if n := srv.connCount(); n != 0 {
 		t.Errorf("listener saw %d connections, want 0", n)
+	}
+}
+
+func TestReadSecretCtrlCRestoresStateFromBeforeRead(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true)
+	ft.block = make(chan struct{})
+	t.Cleanup(func() { close(ft.block) })
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-ft.readStarted
+		cancel()
+	}()
+
+	res := runXNS(t, ctx, "auth", "login",
+		"--endpoint", srv.URL, "--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if ft.restored != ft.state {
+		t.Errorf("restored the echo-off state taken after the read began (%v), want the state saved before the prompt",
+			ft.restored == ft.echoOff)
 	}
 }
 
