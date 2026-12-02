@@ -73,62 +73,76 @@ func LoadFrom(path string) (*Credentials, error) {
 	return creds, nil
 }
 
-// Save writes creds to ~/.xns/credentials as JSON with mode 0600.
-// Creates ~/.xns/ if absent.
-func Save(creds *Credentials) error {
+// Protect limits the file at path to the current user: mode 0600 on Linux
+// and macOS, an access list holding only the current user on Windows. It is
+// a variable so a test can make it fail.
+var Protect = enforceOwnerOnlyACL
+
+// NotProtectedWarning is the sentence a command prints when the credentials
+// file at path was saved but could not be limited to the current user.
+func NotProtectedWarning(path string) string {
+	return fmt.Sprintf("Warning: the credentials file %s was saved, but it could not be limited to your user account; restrict access to it yourself.", path)
+}
+
+// Save writes creds to ~/.xns/credentials as JSON, readable by the current
+// user only. Creates ~/.xns/ if absent. The warning is SaveTo's.
+func Save(creds *Credentials) (warning string, err error) {
 	path, err := credentialsFilePath()
 	if err != nil {
-		return err
+		return "", err
 	}
 	return SaveTo(path, creds)
 }
 
-// SaveTo writes creds to path as JSON with mode 0600, creating the parent
-// directory if absent.
-func SaveTo(path string, creds *Credentials) error {
+// SaveTo writes creds to path as JSON, readable by the current user only,
+// creating the parent directory (0700) if absent. When the file is saved but
+// could not be limited to the current user, err is nil and warning is
+// NotProtectedWarning(path). A write or rename failure is an error.
+func SaveTo(path string, creds *Credentials) (warning string, err error) {
 	if err := validate(creds); err != nil {
-		return err
+		return "", err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return fmt.Errorf("creating credentials directory: %w", err)
+		return "", fmt.Errorf("creating credentials directory: %w", err)
 	}
 
 	data, err := json.MarshalIndent(creds, "", "  ")
 	if err != nil {
-		return fmt.Errorf("marshalling credentials: %w", err)
+		return "", fmt.Errorf("marshalling credentials: %w", err)
 	}
 
 	// Write atomically: write to temp file then rename. O_EXCL refuses to
-	// follow a pre-planted symlink or reuse an existing file (and so keeps
-	// 0600 authoritative); the preceding Remove only clears a stale .tmp
-	// left by a crashed prior run.
+	// follow a pre-planted symlink or reuse an existing file; the preceding
+	// Remove only clears a stale .tmp left by a crashed prior run.
 	tmp := path + ".tmp"
 	os.Remove(tmp) //nolint:errcheck
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return fmt.Errorf("writing credentials file: %w", err)
+		return "", fmt.Errorf("writing credentials file: %w", err)
 	}
 	defer os.Remove(tmp) // SF-4: clean up orphaned .tmp on Rename failure
 
+	// Limit the temp file to the current user before the keys are written;
+	// the rename keeps that access. A failure here does not stop the save.
+	protectErr := Protect(tmp)
+
 	if _, err := f.Write(data); err != nil {
 		f.Close()
-		return fmt.Errorf("writing credentials file: %w", err)
+		return "", fmt.Errorf("writing credentials file: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("writing credentials file: %w", err)
+		return "", fmt.Errorf("writing credentials file: %w", err)
 	}
 
 	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("installing credentials file: %w", err)
+		return "", fmt.Errorf("installing credentials file: %w", err)
 	}
 
-	// Enforce owner-only permissions after rename (platform-specific).
-	if err := enforceOwnerOnlyACL(path); err != nil {
-		return fmt.Errorf("setting credentials file permissions: %w", err)
+	if protectErr != nil {
+		return NotProtectedWarning(path), nil
 	}
-
-	return nil
+	return "", nil
 }
 
 // DefaultCredentials returns a new Credentials with the default profile populated
@@ -153,12 +167,13 @@ func DefaultCredentials(endpoint, accessKeyID, secretAccessKey, costCenterID, mu
 // replaces the named profile, marks it active, and saves. Refuses to touch a
 // file that exists but is not XNS JSON — e.g. an AWS shared-credentials INI
 // passed via --credentials-file must never be clobbered by auth login.
-func Upsert(path, name string, p Profile) error {
+// The warning is SaveTo's.
+func Upsert(path, name string, p Profile) (warning string, err error) {
 	creds, err := LoadFrom(path)
 	if errors.Is(err, ErrNoCredentials) {
 		creds = &Credentials{Version: 1, Profiles: map[string]Profile{}}
 	} else if err != nil {
-		return fmt.Errorf("refusing to overwrite %s — not an XNS credentials file: %w", path, err)
+		return "", fmt.Errorf("refusing to overwrite %s — not an XNS credentials file: %w", path, err)
 	}
 
 	creds.Profiles[name] = p
@@ -171,24 +186,25 @@ func Upsert(path, name string, p Profile) error {
 // file is created with an empty default profile, which becomes active. A
 // valid file without a default profile gets an empty one and keeps its active
 // profile. A file that already has a default profile, or that cannot be read
-// as XNS credentials, is not written at all and no error is returned.
-func EnsureDefaultProfileAt(path string) error {
+// as XNS credentials, is not written at all and no error is returned. The
+// warning is SaveTo's, and empty when nothing is written.
+func EnsureDefaultProfileAt(path string) (warning string, err error) {
 	creds, err := LoadFrom(path)
 	if errors.Is(err, ErrNoCredentials) {
 		return SaveTo(path, DefaultCredentials("", "", "", "", ""))
 	}
 	if err != nil {
-		return nil
+		return "", nil
 	}
 
 	if _, ok := creds.Profiles["default"]; ok {
-		return nil
+		return "", nil
 	}
 	// DECISION: a file carrying fields outside the credentials schema (top
 	// level or in a profile) is left alone, because saving it back through
 	// Credentials would drop them.
 	if !keepsEveryField(path, creds) {
-		return nil
+		return "", nil
 	}
 
 	creds.Profiles["default"] = Profile{}

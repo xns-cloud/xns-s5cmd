@@ -57,9 +57,11 @@ xns version
 `v0.2.0-beta.1-1d562fd` — the suffix identifies the exact commit the binary
 was built from and is expected to differ from the bare tag in announcements.
 
-Binaries are built by the CI `release-build` job and published by the operator
-via `deploy.py publish-cli`. macOS (darwin-arm64) builds are unsigned — see
-`KNOWN-GAP.md` for the Gatekeeper workaround.
+Binaries are published on `releases.xns.tech` for five platforms: linux-amd64,
+linux-arm64, darwin-amd64, darwin-arm64 and windows-amd64. The Windows file
+(`xns.exe`) is signed. Both macOS files (darwin-amd64 and darwin-arm64) are
+unsigned for now: clear the quarantine flag with
+`xattr -d com.apple.quarantine ./xns` — see `KNOWN-GAP.md`.
 
 ## XNS Quick Start
 
@@ -296,21 +298,6 @@ installed.
 
 ⚠️ Please note that building from `master` is not guaranteed to be stable since
 development happens on `master` branch.
-
-### Docker
-
-#### Hub
-    $ docker pull peakcom/s5cmd
-    $ docker run --rm -v ~/.aws:/root/.aws peakcom/s5cmd <S3 operation>
-
-ℹ️ `/aws` directory is the working directory of the image. Mounting your current working directory to it allows you to run `s5cmd` as if it was installed in your system;
-
-    docker run --rm -v $(pwd):/aws -v ~/.aws:/root/.aws peakcom/s5cmd <S3 operation>
-
-#### Build
-    $ git clone https://github.com/peak/s5cmd && cd s5cmd
-    $ docker build -t s5cmd .
-    $ docker run --rm -v ~/.aws:/root/.aws s5cmd <S3 operation>
 
 ## Usage
 

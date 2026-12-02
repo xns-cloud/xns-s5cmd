@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Downloads for Windows, Linux on ARM and Intel Macs; the Windows file is
+  signed.
+
 ### Changed
 
 - `--sse` accepts only `AES256`, and is refused on a copy from one bucket to
@@ -9,6 +14,7 @@
 
 ### Removed
 
+- The Dockerfile.
 - The `select` command; running it now says XNS storage does not support S3
   Select.
 - `--storage-class`, `--sse-kms-key-id`, `--force-glacier-transfer`,
@@ -18,6 +24,8 @@
 
 ### Fixed
 
+- A warning is printed when the saved credentials file cannot be limited to
+  your user.
 - `xns register` no longer replaces saved keys; it adds an empty `default`
   profile only when none exists.
 - `xns help` naming a command that does not exist now exits 1 instead of
