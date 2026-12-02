@@ -222,8 +222,9 @@ func readFirstLine(r io.Reader, trimBlanks bool) (line string, plain bool) {
 const maxTerminalLine = 64 * 1024
 
 // readTerminalLine reads one line from r a byte at a time, so nothing after
-// the line end is consumed, and returns it without its \n or \r\n. It
-// changes no terminal mode.
+// the line end is consumed, and returns it without its \n or \r\n. End of
+// input before the \n is io.EOF, whatever was read. It changes no terminal
+// mode.
 func readTerminalLine(r io.Reader) ([]byte, error) {
 	var line []byte
 	b := make([]byte, 1)
@@ -239,8 +240,12 @@ func readTerminalLine(r io.Reader) ([]byte, error) {
 			}
 			continue
 		}
-		if err == io.EOF && len(line) > 0 {
-			return line, nil
+		// DECISION: end of input before the line end is nothing given, even
+		// after text. On Windows, Go's console reader drops Ctrl-Z and
+		// reports end of input, so ab, Ctrl-Z, Enter would otherwise save
+		// "ab"; on Unix, Ctrl-D after text ends the same way.
+		if err == io.EOF {
+			return nil, io.EOF
 		}
 		if err != nil {
 			return nil, err

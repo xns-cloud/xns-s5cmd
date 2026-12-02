@@ -570,6 +570,32 @@ func TestReadSecretPromptNothingEntered(t *testing.T) {
 	}
 }
 
+func TestReadSecretPromptEndOfInputAfterText(t *testing.T) {
+	clearSecretEnv(t)
+	useTerminal(t, true)
+	// The terminal holds "ab" and then ends with no line end, as a Windows
+	// console read returns for ab, Ctrl-Z, Enter.
+	readNoEcho = func() ([]byte, error) { return readTerminalLine(strings.NewReader("ab")) }
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(path, []byte(promptTestFile), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if res.errOut != "Secret key: \n"+secretKeySentence+"\n" {
+		t.Errorf("stderr = %q, want the prompt then the secret-key sentence", res.errOut)
+	}
+	if data, _ := os.ReadFile(path); string(data) != promptTestFile {
+		t.Error("credentials file changed")
+	}
+}
+
 func TestReadSecretPromptCtrlZIsNothingGiven(t *testing.T) {
 	for name, typed := range map[string]string{"lone Ctrl-Z": "\x1a", "Ctrl-Z after text": "ab\x1a"} {
 		t.Run(name, func(t *testing.T) {
