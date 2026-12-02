@@ -14,6 +14,14 @@
   another.
 - `xns auth login` with a Muse token now uses the token once to fetch your
   keys and no longer stores it in the credentials file.
+- The project is now named xns-cli; the program is still `xns` and saved keys
+  stay where they are.
+- Installing from source is now
+  `go install gitlab.com/scpcorp/xns-cli/cmd/xns@master`, which installs the
+  program as `xns`.
+- `xns mcp install` requires Node.js 24.
+- The first line of `xns --help` now says `xns` is the command-line tool for
+  XNS storage.
 
 ### Deprecated
 
@@ -29,6 +37,7 @@
   `--ignore-glacier-warnings`, `--source-region` and `--destination-region`
   from `cp`, `mv` and `sync`; `--storage-class` and `--sse-kms-key-id` from
   `pipe`; the global `--request-payer`.
+- The benchmark scripts and the upstream images.
 
 ### Fixed
 
@@ -71,15 +80,15 @@
 
 ## [v0.2.0-beta.2] - 2026-06-11
 
-Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11).
+Fixes from the first external beta pass.
 
 ### Fixed
 
 - `--credentials-file` pointing at the XNS JSON file no longer explodes with
   `INIParseError`: S3 commands now auto-detect the file shape — XNS JSON is
-  loaded natively (honoring `--profile`), AWS INI files keep the inherited
-  s5cmd behavior, and a JSON-shaped file that fails to parse is a clear error
-  instead of INI-parser gibberish.
+  loaded natively (honoring `--profile`), AWS INI files are read as before,
+  and a JSON-shaped file that fails to parse is a clear error instead of
+  INI-parser gibberish.
 - `auth login` honors `--profile` and `--credentials-file` (both flag
   positions). Profiles are upserted: logging into a second relayer under a new
   profile name preserves existing profiles and switches `active_profile`.
@@ -89,11 +98,11 @@ Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11)
   defaults to `:9443` (the gateway's TLS S3 listener) instead of `:9000` (plain
   HTTP) — the old default stored a TLS URL on a plaintext port, which passed
   the login reachability check and then failed every S3 call.
-- Help-page examples rebranded `s5cmd` → `xns` (89 occurrences across 14
+- Help-page examples now use the `xns` name (89 occurrences across 14
   commands), including piped examples in `pipe`/`run` and the max-open-files
   warning in `cp`.
 - Shell completion actually fires: the zsh/bash completion scripts emitted by
-  `--install-completion` bound to the command name `s5cmd`, which doesn't exist
+  `--install-completion` bound to the upstream command name, which doesn't exist
   on an `xns` install; they now bind to `xns` (pwsh instructions say `xns.ps1`).
 
 ### Changed
@@ -109,8 +118,8 @@ Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11)
 
 - `release-build` CI job actually works on a tag: `.goreleaser.yml` migrated to
   goreleaser v2 config (`version: 2`, `snapshot.version_template`), release
-  publishing disabled (`release.disable: true` — publish is `deploy.py
-  publish-cli` per D3, no VCS token needed), goreleaser pinned to v2.16.0 and
+  publishing disabled (`release.disable: true` — publishing is a separate step,
+  no VCS token needed), goreleaser pinned to v2.16.0 and
   invoked with `--skip=publish`. The first-ever tag exposed the job had never
   run: latest goreleaser rejected the pre-v2 config, then demanded a
   `GITLAB_TOKEN` for a release the job was never meant to create. Also dropped
@@ -121,22 +130,21 @@ Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11)
 
 - `xns auth status` / `xns auth whoami`: calls STS GetCallerIdentity and displays
   IAM identity (UserID, Account, ARN) plus configured endpoint hostname. Handles
-  unreachable gateway and stsStore-gate 404 with human-readable messages — no raw
-  HTTP status codes or stack traces in output (W2-AC3, RISK-1, R3).
+  an unreachable gateway and a gateway without an identity service (404) with
+  human-readable messages — no raw HTTP status codes or stack traces in output.
 - `normalizeEndpointPort`: hostname-only input to `xns auth login` is automatically
   expanded to `http://<hostname>:9000` before the reachability check and credential
-  write (W2-AC1, RISK-5). Port default is `:9000` (S3 gateway), not `:9100`.
+  write. Port default is `:9000` (S3 gateway), not `:9100`.
 
 ### Changed
 
 - npm package scope corrected: `@xns/relayer-mcp` → `@xns-cloud/relayer-mcp` in all
   source files, docs, and tests (9 occurrences).
 - Example hostname `s3.xns.tech` replaced with `relayer.example.com` across source,
-  tests, and docs (9 occurrences). Hostname-only — no port appended (ES-A4).
+  tests, and docs (9 occurrences). Hostname-only — no port appended.
 - CI `release-build` job added (tag-only): runs goreleaser to build linux-amd64 +
-  darwin-arm64 archives and SHA256SUMS; exits without uploading. Publish is done by
-  the operator via `deploy.py publish-cli` (D3). A tagged build self-reports the
-  tag via `xns version` (W1-AC3). RF-E10-2 resolved.
+  darwin-arm64 archives and SHA256SUMS; exits without uploading. Publishing is a
+  separate step. A tagged build self-reports the tag via `xns version`.
 
 ---
 
@@ -145,28 +153,26 @@ Fixes from the first external beta pass (Ian's agent-experience log, 2026-06-11)
 ### Added
 
 - `xns auth login --endpoint --access-key --secret-key`: writes `~/.xns/credentials`
-  (JSON, mode 0600) from operator-provided S3 IAM keys (Branch B, AC-1).
-  Unreachable endpoint exits non-zero without modifying credentials (AC-2).
+  (JSON, mode 0600) from S3 IAM keys. Unreachable endpoint exits non-zero
+  without modifying credentials.
 - `xns register --endpoint --email --password --first-name --last-name`: creates an
-  XNS account via E2 API, announces the email-verification human step, polls for
-  verification, then writes `~/.xns/credentials` (AC-3/AC-4/AC-5).
+  XNS account, announces the email-verification step, polls for verification,
+  then writes `~/.xns/credentials`.
 - `xns mcp install`: writes the `npx @xns-cloud/relayer-mcp@latest` Claude Desktop MCP
   config block to the platform-correct path (Linux/macOS/Windows). Includes Node.js
-  20+ preflight and `--print-config` dry-run (AC-9/AC-10).
-- Global `--json` flag (inherited from s5cmd fork): all S3 verbs emit newline-
-  delimited JSON; all three new XNS verbs emit `{success:true|false,...}` (AC-6/AC-7).
+  20+ preflight and `--print-config` dry-run.
+- Global `--json` flag (inherited): all S3 verbs emit newline-delimited JSON; all three new XNS verbs emit `{success:true|false,...}`.
 - Credentials schema `~/.xns/credentials`: JSON with `version=1`, five-key
   `profiles.default` (endpoint, access_key_id, secret_access_key, cost_center_id,
-  muse_token), mode 0600 (AC-11).
+  muse_token), mode 0600.
 - CI: `.gitlab-ci.yml` with test gate + 2-arch build (linux/amd64, darwin/arm64).
-- Release: `.goreleaser.yml` targeting 2-arch binary matrix per pre-alpha override (AC-12,
-  gated on RF-E10-2 for publish).
+- Release: `.goreleaser.yml` targeting a 2-arch binary matrix.
 
 ### Known gaps
 
-See `KNOWN-GAP.md` — Branch B alpha exception, darwin Gatekeeper, RF-E10-2 publish.
+See `KNOWN-GAP.md` — keys entered by hand, darwin Gatekeeper, publishing not yet in place.
 
----
+## Upstream s5cmd history
 
 ## v2.3.0 - 16 Dec 2024
 
