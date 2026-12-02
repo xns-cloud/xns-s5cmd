@@ -105,8 +105,7 @@ type fakeTerminal struct {
 	restores int
 	restored *term.State
 	// state is the terminal state before any prompt; current is what the
-	// terminal holds now: a read switches it to echoOff, as a no-echo read
-	// leaves it.
+	// terminal holds now: turning echo off switches it to echoOff.
 	state   *term.State
 	echoOff *term.State
 	current *term.State
@@ -122,7 +121,7 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 	t.Helper()
 	ft := &fakeTerminal{entries: entries, state: new(term.State), echoOff: new(term.State), readStarted: make(chan struct{}, 8)}
 	ft.current = ft.state
-	oldIs, oldRead, oldGet, oldRestore := stdinIsTerminal, readNoEcho, termGetState, termRestore
+	oldIs, oldRead, oldGet, oldRestore, oldEchoOff := stdinIsTerminal, readNoEcho, termGetState, termRestore, termEchoOff
 	stdinIsTerminal = func() bool { return isTerminal }
 	readNoEcho = func() ([]byte, error) {
 		ft.mu.Lock()
@@ -132,7 +131,6 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 		if n <= ft.blockAfter {
 			block = nil
 		}
-		ft.current = ft.echoOff
 		ft.mu.Unlock()
 		ft.readStarted <- struct{}{}
 		if block != nil {
@@ -150,6 +148,12 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 		defer ft.mu.Unlock()
 		return ft.current, nil
 	}
+	termEchoOff = func() error {
+		ft.mu.Lock()
+		defer ft.mu.Unlock()
+		ft.current = ft.echoOff
+		return nil
+	}
 	termRestore = func(s *term.State) error {
 		ft.mu.Lock()
 		defer ft.mu.Unlock()
@@ -159,7 +163,7 @@ func useTerminal(t *testing.T, isTerminal bool, entries ...entry) *fakeTerminal 
 		return nil
 	}
 	t.Cleanup(func() {
-		stdinIsTerminal, readNoEcho, termGetState, termRestore = oldIs, oldRead, oldGet, oldRestore
+		stdinIsTerminal, readNoEcho, termGetState, termRestore, termEchoOff = oldIs, oldRead, oldGet, oldRestore, oldEchoOff
 	})
 	return ft
 }
@@ -353,6 +357,31 @@ func TestReadSecretCtrlCRestoresStateFromBeforeRead(t *testing.T) {
 		t.Errorf("restored the echo-off state taken after the read began (%v), want the state saved before the prompt",
 			ft.restored == ft.echoOff)
 	}
+}
+
+func TestReadSecretCanceledBeforePrompt(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "SK-typed"})
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	res := runXNS(t, ctx, "auth", "login",
+		"--endpoint", srv.URL, "--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 1 {
+		t.Errorf("exit %d, want 1", res.code)
+	}
+	if strings.Contains(res.errOut, "Secret key: ") || ft.readCount() != 0 {
+		t.Errorf("prompted after the cancel: reads %d, stderr %q", ft.readCount(), res.errOut)
+	}
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if ft.current != ft.state {
+		t.Error("the terminal was left in a changed state")
+	}
+	assertNoFile(t, path)
 }
 
 func TestReadSecretEmptyStdinIsNothingGiven(t *testing.T) {

@@ -83,7 +83,8 @@ var (
 	promptOut             = func() io.Writer { return os.Stderr }
 
 	stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
-	readNoEcho      = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
+	readNoEcho      = func() ([]byte, error) { return readTerminalLine(os.Stdin) }
+	termEchoOff     = func() error { return echoOff(int(os.Stdin.Fd())) }
 	termGetState    = func() (*term.State, error) { return term.GetState(int(os.Stdin.Fd())) }
 	termRestore     = func(state *term.State) error { return term.Restore(int(os.Stdin.Fd()), state) }
 )
@@ -158,15 +159,63 @@ func readFirstLine(r io.Reader, trimBlanks bool) string {
 	return line
 }
 
+// maxTerminalLine caps one entry typed at a prompt.
+const maxTerminalLine = 64 * 1024
+
+// readTerminalLine reads one line from r a byte at a time, so nothing after
+// the line end is consumed, and returns it without its \n or \r\n. It
+// changes no terminal mode.
+func readTerminalLine(r io.Reader) ([]byte, error) {
+	var line []byte
+	b := make([]byte, 1)
+	for {
+		n, err := r.Read(b)
+		if n == 1 {
+			if b[0] == '\n' {
+				return bytes.TrimSuffix(line, []byte("\r")), nil
+			}
+			line = append(line, b[0])
+			if len(line) > maxTerminalLine {
+				return nil, errors.New("entry too long")
+			}
+			continue
+		}
+		if err == io.EOF && len(line) > 0 {
+			return line, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
 // promptNoEcho writes prompt to stderr and reads one entry without echo. The
 // read races the command's context: main turns Ctrl-C into a canceled
 // context instead of ending the process, so a blocking read alone would hang
-// with echo off. On cancel the terminal state saved before the read is
-// restored once, a newline is written and errPromptCanceled returned.
+// with echo off. Every terminal mode change happens on this goroutine: the
+// state is saved and echo turned off before the reader starts, and the saved
+// state is restored once when the read ends or the context is canceled.
 func promptNoEcho(ctx context.Context, prompt string) (string, error) {
+	// A cancel that came before the prompt (Ctrl-C or SIGTERM a moment
+	// earlier) ends here, with the terminal untouched.
+	if ctx.Err() != nil {
+		return "", errPromptCanceled
+	}
 	out := promptOut()
+	state, err := termGetState()
+	if err != nil {
+		return "", errPromptNothing
+	}
+	// DECISION: echo is turned off here, on the calling goroutine, and the
+	// reader only reads a line. A reader that switched echo off itself (as
+	// term.ReadPassword does) could do so after a cancel had restored the
+	// terminal, leaving the shell without echo. When echo cannot be turned
+	// off, nothing is read: the secret is never read with echo on.
+	if err := termEchoOff(); err != nil {
+		termRestore(state) //nolint:errcheck
+		return "", errPromptNothing
+	}
 	fmt.Fprint(out, prompt)
-	state, stateErr := termGetState()
 
 	type result struct {
 		entry []byte
@@ -180,12 +229,11 @@ func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 
 	select {
 	case <-ctx.Done():
-		if stateErr == nil {
-			termRestore(state) //nolint:errcheck
-		}
+		termRestore(state) //nolint:errcheck
 		fmt.Fprintln(out)
 		return "", errPromptCanceled
 	case r := <-done:
+		termRestore(state) //nolint:errcheck
 		// The no-echo read swallows the Enter; end the prompt line here.
 		fmt.Fprintln(out)
 		if r.err != nil || len(r.entry) == 0 {
