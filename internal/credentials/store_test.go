@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,7 +23,7 @@ func TestRoundTrip(t *testing.T) {
 		"",
 	)
 
-	if err := Save(creds); err != nil {
+	if _, err := Save(creds); err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}
 
@@ -110,7 +111,7 @@ func TestFiveKeySchema(t *testing.T) {
 	overrideHome(t, dir)
 
 	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
-	if err := Save(creds); err != nil {
+	if _, err := Save(creds); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,7 +167,7 @@ func TestVersionIsInteger(t *testing.T) {
 	overrideHome(t, dir)
 
 	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
-	if err := Save(creds); err != nil {
+	if _, err := Save(creds); err != nil {
 		t.Fatal(err)
 	}
 
@@ -214,7 +215,7 @@ func TestFileMode(t *testing.T) {
 	overrideHome(t, dir)
 
 	creds := DefaultCredentials("https://relayer.example.com", "AK", "SK", "cc", "")
-	if err := Save(creds); err != nil {
+	if _, err := Save(creds); err != nil {
 		t.Fatal(err)
 	}
 
@@ -233,7 +234,7 @@ func TestSaveToLoadFromRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "creds.json")
 
 	creds := DefaultCredentials("http://relayer.example.com:9000", "AK", "SK", "", "")
-	if err := SaveTo(path, creds); err != nil {
+	if _, err := SaveTo(path, creds); err != nil {
 		t.Fatalf("SaveTo failed: %v", err)
 	}
 
@@ -260,7 +261,7 @@ func TestLoadFromMissing(t *testing.T) {
 func TestUpsertCreatesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "creds.json")
 
-	err := Upsert(path, "relayer", Profile{
+	_, err := Upsert(path, "relayer", Profile{
 		Endpoint:        "http://host:9000",
 		AccessKeyID:     "AK",
 		SecretAccessKey: "SK",
@@ -284,10 +285,10 @@ func TestUpsertCreatesFile(t *testing.T) {
 func TestUpsertPreservesOtherProfiles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "creds.json")
 
-	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "AK1", SecretAccessKey: "SK1"}); err != nil {
+	if _, err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "AK1", SecretAccessKey: "SK1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Upsert(path, "relayer", Profile{Endpoint: "http://b:9000", AccessKeyID: "AK2", SecretAccessKey: "SK2"}); err != nil {
+	if _, err := Upsert(path, "relayer", Profile{Endpoint: "http://b:9000", AccessKeyID: "AK2", SecretAccessKey: "SK2"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -309,10 +310,10 @@ func TestUpsertPreservesOtherProfiles(t *testing.T) {
 func TestUpsertReplacesProfile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "creds.json")
 
-	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "OLD", SecretAccessKey: "S"}); err != nil {
+	if _, err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "OLD", SecretAccessKey: "S"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "NEW", SecretAccessKey: "S"}); err != nil {
+	if _, err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "NEW", SecretAccessKey: "S"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -334,7 +335,7 @@ func TestUpsertRefusesNonXNSFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "X", SecretAccessKey: "Y"})
+	_, err := Upsert(path, "default", Profile{Endpoint: "http://a:9000", AccessKeyID: "X", SecretAccessKey: "Y"})
 	if err == nil {
 		t.Fatal("expected error upserting into a non-XNS file, got nil")
 	}
@@ -439,7 +440,7 @@ func TestEnsureDefaultProfileAddsEmptyDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := EnsureDefaultProfileAt(path); err != nil {
+	if _, err := EnsureDefaultProfileAt(path); err != nil {
 		t.Fatalf("EnsureDefaultProfileAt: %v", err)
 	}
 
@@ -457,7 +458,7 @@ func TestEnsureDefaultProfileAddsEmptyDefault(t *testing.T) {
 func TestEnsureDefaultProfileCreatesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credentials")
 
-	if err := EnsureDefaultProfileAt(path); err != nil {
+	if _, err := EnsureDefaultProfileAt(path); err != nil {
 		t.Fatalf("EnsureDefaultProfileAt: %v", err)
 	}
 
@@ -498,7 +499,7 @@ func TestEnsureDefaultProfileLeavesExistingDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := EnsureDefaultProfileAt(path); err != nil {
+	if _, err := EnsureDefaultProfileAt(path); err != nil {
 		t.Fatalf("EnsureDefaultProfileAt: %v", err)
 	}
 
@@ -515,5 +516,53 @@ func TestEnsureDefaultProfileLeavesExistingDefault(t *testing.T) {
 	}
 	if !info.ModTime().Equal(past) {
 		t.Errorf("modification time changed: want %v, got %v", past, info.ModTime())
+	}
+}
+
+// failProtect makes Protect fail for the rest of the test.
+func failProtect(t *testing.T) {
+	t.Helper()
+	orig := Protect
+	Protect = func(string) error { return errors.New("access could not be limited") }
+	t.Cleanup(func() { Protect = orig })
+}
+
+func TestSaveToWarnsWhenAccessCannotBeLimited(t *testing.T) {
+	failProtect(t)
+	path := filepath.Join(t.TempDir(), "creds.json")
+
+	creds := DefaultCredentials("http://relayer.example.com:9000", "AKNEW", "SKNEW", "", "")
+	warning, err := SaveTo(path, creds)
+	if err != nil {
+		t.Fatalf("SaveTo returned an error, want nil: %v", err)
+	}
+	want := "Warning: the credentials file " + path + " was saved, but it could not be limited to your user account; restrict access to it yourself."
+	if warning != want {
+		t.Fatalf("warning = %q\nwant      %q", warning, want)
+	}
+
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	p, err := loaded.GetActiveProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.AccessKeyID != "AKNEW" || p.SecretAccessKey != "SKNEW" {
+		t.Errorf("saved profile = %+v, want the new keys", p)
+	}
+}
+
+func TestSaveToOntoDirectoryIsAnError(t *testing.T) {
+	path := t.TempDir()
+
+	creds := DefaultCredentials("http://relayer.example.com:9000", "AK", "SK", "", "")
+	warning, err := SaveTo(path, creds)
+	if err == nil {
+		t.Fatal("SaveTo onto a directory returned nil error")
+	}
+	if warning != "" {
+		t.Errorf("warning = %q, want empty", warning)
 	}
 }

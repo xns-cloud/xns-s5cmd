@@ -54,7 +54,7 @@ func TestMCPInstallWritesConfig(t *testing.T) {
 
 	// Write credentials so the sequencing gate passes.
 	creds := credentials.DefaultCredentials("https://relayer.example.com", "AK", "SK", "", "")
-	if err := credentials.Save(creds); err != nil {
+	if _, err := credentials.Save(creds); err != nil {
 		t.Fatal(err)
 	}
 

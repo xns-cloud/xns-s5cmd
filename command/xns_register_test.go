@@ -421,3 +421,55 @@ func TestFinishRegisterAddsDefaultWhenProfileLacksAKey(t *testing.T) {
 		})
 	}
 }
+
+func TestRegisterWarnsWhenFileCannotBeLimited(t *testing.T) {
+	old := cli.OsExiter
+	cli.OsExiter = func(int) {}
+	t.Cleanup(func() { cli.OsExiter = old })
+	failCredentialsProtect(t)
+
+	endpoint := stubConsole(t, true, true)
+	for _, printJSON := range []bool{false, true} {
+		home := t.TempDir()
+		overrideHomeAuth(t, home)
+		path := filepath.Join(home, ".xns", "credentials")
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(registerFixtureBefore), 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		args := []string{"--endpoint", endpoint, "--email", "a@example.com", "--password", "pw", "--first-name", "A", "--last-name", "B"}
+		if printJSON {
+			args = append([]string{"--json"}, args...)
+		}
+		var err error
+		var out string
+		errOut := captureStderr(func() {
+			out = captureStdout(func() { err = runRegisterCmd(args...) })
+		})
+		if err != nil {
+			t.Fatalf("json=%v: expected exit 0, got %v", printJSON, err)
+		}
+
+		wantErr := notProtectedSentence(path) + "\n"
+		if errOut != wantErr {
+			t.Errorf("json=%v: stderr\nwant %q\n got %q", printJSON, wantErr, errOut)
+		}
+		if printJSON {
+			var result map[string]any
+			if strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &result) != nil {
+				t.Fatalf("json=true: stdout is not one JSON line: %q", out)
+			}
+			if result["success"] != true || result["message"] != expectedRegisterDoneMessage {
+				t.Errorf("json=true: stdout = %s, want success and the done message", out)
+			}
+			if got, _ := result["warning"].(string); got != notProtectedSentence(path) {
+				t.Errorf("json=true: warning = %q, want %q", got, notProtectedSentence(path))
+			}
+		} else if !strings.HasSuffix(out, expectedRegisterDoneMessage+"\n") {
+			t.Errorf("json=false: stdout does not end with the done message: %q", out)
+		}
+	}
+}

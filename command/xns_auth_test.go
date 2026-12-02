@@ -135,7 +135,7 @@ func TestAuthLoginCredentialWrite(t *testing.T) {
 
 	// Write credentials manually (simulating what runAuthLogin does after TCP check passes).
 	creds := credentials.DefaultCredentials(srv.URL, "XNSAK1A2B3C4D5E6F7G8", "secretkey", "", "")
-	if err := credentials.Save(creds); err != nil {
+	if _, err := credentials.Save(creds); err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}
 
@@ -216,7 +216,7 @@ func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
 
 	args := []string{"xns", "--json", "auth", "login",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 
 	out := captureStdout(func() {
@@ -251,7 +251,7 @@ func TestAuthLoginJSONFlagSubcommandPosition(t *testing.T) {
 	testApp := buildTestApp()
 	args := []string{"xns", "auth", "login", "--json",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 
 	out := captureStdout(func() {
@@ -558,7 +558,7 @@ func TestAuthLoginProfileFlag(t *testing.T) {
 	args := []string{"xns", "auth", "login", "--json",
 		"--profile", "relayer",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 	captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
@@ -591,7 +591,7 @@ func TestAuthLoginGlobalProfileFlag(t *testing.T) {
 	testApp := buildTestApp()
 	args := []string{"xns", "--profile", "relayer", "auth", "login", "--json",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 	captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
@@ -622,7 +622,7 @@ func TestAuthLoginCredentialsFileFlag(t *testing.T) {
 	testApp := buildTestApp()
 	args := []string{"xns", "--credentials-file", custom, "auth", "login", "--json",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 	out := captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
@@ -666,7 +666,7 @@ func TestAuthLoginRefusesINIFile(t *testing.T) {
 	t.Cleanup(func() { cli.OsExiter = old })
 	args := []string{"xns", "--credentials-file", iniPath, "auth", "login", "--json",
 		"--endpoint", srv.URL,
-		"--access-key", "XNSAK1A2B3C4D5E6F7G8",
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", // gitleaks:allow test placeholder
 		"--secret-key", "secretkey"}
 	out := captureStdout(func() {
 		testApp.Run(args) //nolint:errcheck
@@ -692,7 +692,7 @@ func TestResolveStoreCredentials(t *testing.T) {
 	overrideHomeAuth(t, dir)
 
 	xnsPath := filepath.Join(dir, "xns.json")
-	if err := credentials.Upsert(xnsPath, "relayer", credentials.Profile{
+	if _, err := credentials.Upsert(xnsPath, "relayer", credentials.Profile{
 		Endpoint:        "http://host:9000",
 		AccessKeyID:     "AK",
 		SecretAccessKey: "SK",
@@ -759,7 +759,7 @@ func TestResolveStoreCredentials(t *testing.T) {
 
 	t.Run("profile_only_from_default_store", func(t *testing.T) {
 		// --profile with no --credentials-file selects from ~/.xns/credentials.
-		if err := credentials.Save(&credentials.Credentials{
+		if _, err := credentials.Save(&credentials.Credentials{
 			Version: 1,
 			Profiles: map[string]credentials.Profile{
 				"default": {Endpoint: "http://d:9000", AccessKeyID: "DK", SecretAccessKey: "DS"},
@@ -814,7 +814,7 @@ func TestAuthStatusExplicitProfileNotFound(t *testing.T) {
 	overrideHomeAuth(t, dir)
 
 	// Valid store with only "default"; ambient env creds present.
-	if err := credentials.Save(credentials.DefaultCredentials(
+	if _, err := credentials.Save(credentials.DefaultCredentials(
 		"http://127.0.0.1:19996", "STOREAK", "STORESK", "", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -860,5 +860,117 @@ func overrideHomeAuth(t *testing.T, dir string) {
 		old := os.Getenv("HOME")
 		os.Setenv("HOME", dir)
 		t.Cleanup(func() { os.Setenv("HOME", old) })
+	}
+}
+
+// failCredentialsProtect makes the credentials store unable to limit the file
+// to the current user for the rest of the test.
+func failCredentialsProtect(t *testing.T) {
+	t.Helper()
+	orig := credentials.Protect
+	credentials.Protect = func(string) error { return fmt.Errorf("access could not be limited") }
+	t.Cleanup(func() { credentials.Protect = orig })
+}
+
+func notProtectedSentence(path string) string {
+	return "Warning: the credentials file " + path + " was saved, but it could not be limited to your user account; restrict access to it yourself."
+}
+
+func TestAuthLoginWarnsWhenFileCannotBeLimited(t *testing.T) {
+	failCredentialsProtect(t)
+
+	keyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer keyServer.Close()
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/mc/user" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"access_key":"XNSAKTOKENROUTE00001","secret_key":"tokenroutesecret"}`)
+	}))
+	defer tokenServer.Close()
+
+	routes := []struct {
+		name   string
+		args   []string
+		secret string
+	}{
+		{"key route", []string{"--endpoint", keyServer.URL, "--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key", "secretkey"}, "secretkey"}, // gitleaks:allow test placeholder
+		{"token route", []string{"--endpoint", tokenServer.URL, "--muse-token", "eyJtest"}, "tokenroutesecret"},
+	}
+	for _, route := range routes {
+		for _, printJSON := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s json=%v", route.name, printJSON), func(t *testing.T) {
+				home := t.TempDir()
+				overrideHomeAuth(t, home)
+				path := filepath.Join(home, ".xns", "credentials")
+
+				args := append([]string{"xns", "auth", "login"}, route.args...)
+				if printJSON {
+					args = append(args, "--json")
+				}
+				var err error
+				var out string
+				errOut := captureStderr(func() {
+					out = captureStdout(func() { err = buildTestApp().Run(args) })
+				})
+				if err != nil {
+					t.Fatalf("expected exit 0, got %v", err)
+				}
+
+				wantErr := notProtectedSentence(path) + "\n"
+				if errOut != wantErr {
+					t.Errorf("stderr\nwant %q\n got %q", wantErr, errOut)
+				}
+				if strings.Contains(errOut, route.secret) {
+					t.Errorf("stderr carries the secret key: %q", errOut)
+				}
+
+				if printJSON {
+					var result map[string]any
+					if strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &result) != nil {
+						t.Fatalf("stdout is not one JSON line: %q", out)
+					}
+					if v, _ := result["success"].(bool); !v {
+						t.Errorf("success = %v, want true: %s", result["success"], out)
+					}
+					if got, _ := result["warning"].(string); got != notProtectedSentence(path) {
+						t.Errorf("warning = %q, want %q", got, notProtectedSentence(path))
+					}
+				} else if !strings.HasPrefix(out, "Credentials written to ") || strings.Count(out, "\n") != 1 {
+					t.Errorf("stdout: want one success line, got %q", out)
+				}
+			})
+		}
+	}
+}
+
+func TestAuthLoginOntoDirectoryFails(t *testing.T) {
+	old := cli.OsExiter
+	var code int
+	cli.OsExiter = func(c int) { code = c }
+	t.Cleanup(func() { cli.OsExiter = old })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	overrideHomeAuth(t, t.TempDir())
+	dir := t.TempDir()
+
+	args := []string{"xns", "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "XNSAK1A2B3C4D5E6F7G8", "--secret-key", "secretkey", // gitleaks:allow test placeholder
+		"--credentials-file", dir}
+	var out string
+	captureStderr(func() {
+		out = captureStdout(func() { buildTestApp().Run(args) }) //nolint:errcheck
+	})
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if strings.Contains(out, "Credentials written") {
+		t.Errorf("stdout claims success: %q", out)
 	}
 }

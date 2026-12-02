@@ -21,6 +21,7 @@ type registerResult struct {
 	Success bool   `json:"success"`
 	Message string `json:"message,omitempty"`
 	Error   string `json:"error,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
 
 // NewRegisterCommand returns the `xns register` command (AC-3/AC-4/AC-5).
@@ -129,15 +130,26 @@ func runRegister(c *cli.Context) error {
 // profile once the email is confirmed, and reports the result. It saves no
 // keys and never changes a profile that is already there.
 func finishRegister(printJSON bool, path string) error {
-	if err := credentials.EnsureDefaultProfileAt(path); err != nil {
+	warning, err := credentials.EnsureDefaultProfileAt(path)
+	if err != nil {
 		return emitRegisterResult(printJSON, false, "", fmt.Sprintf("writing credentials: %v", err))
 	}
-	return emitRegisterResult(printJSON, true, registerDoneMessage, "")
+	return emitRegisterResultWarning(printJSON, true, registerDoneMessage, "", warning)
 }
 
 func emitRegisterResult(printJSON bool, success bool, message, errMsg string) error {
+	return emitRegisterResultWarning(printJSON, success, message, errMsg, "")
+}
+
+// emitRegisterResultWarning is emitRegisterResult with the save's warning: a
+// non-empty warning goes to stderr as one line in both modes and into the
+// JSON result.
+func emitRegisterResultWarning(printJSON bool, success bool, message, errMsg, warning string) error {
+	if warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
+	}
 	if printJSON {
-		result := registerResult{Success: success, Message: message, Error: errMsg}
+		result := registerResult{Success: success, Message: message, Error: errMsg, Warning: warning}
 		data, _ := json.Marshal(result)
 		fmt.Println(string(data))
 	} else {

@@ -22,6 +22,7 @@ type authResult struct {
 	Success bool   `json:"success"`
 	Message string `json:"message,omitempty"`
 	Error   string `json:"error,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
 
 // NewAuthCommand returns the `xns auth` top-level command (AC-1/AC-2).
@@ -142,16 +143,17 @@ func runAuthLogin(c *cli.Context) error {
 		AccessKeyID:     accessKey,
 		SecretAccessKey: secretKey,
 	}
-	if err := credentials.Upsert(credPath, profileName, profile); err != nil {
+	warning, err := credentials.Upsert(credPath, profileName, profile)
+	if err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("writing credentials: %v", err))
 	}
 
 	// Echo the normalized endpoint so the caller sees exactly what was stored
 	// (a bare hostname may have gained a scheme and port above).
-	return emitAuthResult(printJSON, true,
+	return emitAuthResultWarning(printJSON, true,
 		fmt.Sprintf("Credentials written to %s (profile %q, endpoint %s).",
-			displayPath(credPath), profileName, endpoint))
+			displayPath(credPath), profileName, endpoint), warning)
 }
 
 // runMuseTokenLogin exchanges a Muse/Keycloak token for S3 IAM credentials
@@ -177,14 +179,15 @@ func runMuseTokenLogin(ctx context.Context, printJSON bool, uiEndpoint, museToke
 		CostCenterID:    costCenterID,
 		MuseToken:       museToken,
 	}
-	if err := credentials.Upsert(credPath, profileName, profile); err != nil {
+	warning, err := credentials.Upsert(credPath, profileName, profile)
+	if err != nil {
 		return emitAuthResult(printJSON, false,
 			fmt.Sprintf("writing credentials: %v", err))
 	}
 
-	return emitAuthResult(printJSON, true,
+	return emitAuthResultWarning(printJSON, true,
 		fmt.Sprintf("Credentials written to %s (profile %q, endpoint %s).",
-			displayPath(credPath), profileName, s3Endpoint))
+			displayPath(credPath), profileName, s3Endpoint), warning)
 }
 
 // fetchCredsFromRelayer calls POST <uiEndpoint>/api/v1/mc/user with the
@@ -368,8 +371,18 @@ func jsonFromContext(c *cli.Context) bool {
 }
 
 func emitAuthResult(printJSON bool, success bool, msg string) error {
+	return emitAuthResultWarning(printJSON, success, msg, "")
+}
+
+// emitAuthResultWarning is emitAuthResult with the save's warning: a
+// non-empty warning goes to stderr as one line in both modes and into the
+// JSON result.
+func emitAuthResultWarning(printJSON bool, success bool, msg, warning string) error {
+	if warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
+	}
 	if printJSON {
-		result := authResult{Success: success}
+		result := authResult{Success: success, Warning: warning}
 		if success {
 			result.Message = msg
 		} else {
