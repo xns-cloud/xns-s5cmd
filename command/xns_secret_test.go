@@ -447,6 +447,50 @@ func TestReadSecretStdinPlainTextOnly(t *testing.T) {
 	}
 }
 
+// endlessReader returns 'a' with no line end. It stops at a safety ceiling
+// so that a reader with no limit fails the test instead of eating memory.
+type endlessReader struct {
+	read atomic.Int64
+}
+
+const endlessCeiling = 8 << 20
+
+func (e *endlessReader) Read(p []byte) (int, error) {
+	if e.read.Load() >= endlessCeiling {
+		return 0, io.EOF
+	}
+	for i := range p {
+		p[i] = 'a'
+	}
+	e.read.Add(int64(len(p)))
+	return len(p), nil
+}
+
+func TestReadSecretStdinEndlessInputBounded(t *testing.T) {
+	const notPlain = "The secret key from standard input is not plain text: save it as UTF-8 on one line."
+	secretOnStdin(t, "")
+	stdin := &endlessReader{}
+	secretStdin = stdin
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	start := time.Now()
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--secret-key-stdin", "--credentials-file", path)
+
+	if res.code != 1 || res.errOut != notPlain+"\n" {
+		t.Errorf("exit %d, stderr %q; want 1 and the not-plain-text sentence", res.code, res.errOut)
+	}
+	// The line limit plus a byte order mark, a line end and one read buffer.
+	if n := stdin.read.Load(); n > 64*1024+5+4096 {
+		t.Errorf("read %d bytes of standard input, want at most the 64 KiB line limit and one buffer", n)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("took %v", elapsed)
+	}
+	assertNoFile(t, path)
+}
+
 func TestReadSecretEmptyStdinIsNothingGiven(t *testing.T) {
 	for name, input := range map[string]string{"empty line": "\n", "no input": ""} {
 		t.Run(name, func(t *testing.T) {
@@ -567,6 +611,46 @@ func TestReadSecretPromptNothingEntered(t *testing.T) {
 				t.Errorf("Console saw %d connections, want 0", n)
 			}
 		})
+	}
+}
+
+// echoStateWriter records, at each write of the prompt, whether the fake
+// terminal had echo off.
+type echoStateWriter struct {
+	ft              *fakeTerminal
+	writes          int
+	echoOffAtPrompt bool
+}
+
+func (w *echoStateWriter) Write(p []byte) (int, error) {
+	w.ft.mu.Lock()
+	off := w.ft.current == w.ft.echoOff
+	w.ft.mu.Unlock()
+	if w.writes == 0 {
+		w.echoOffAtPrompt = off
+	}
+	w.writes++
+	return len(p), nil
+}
+
+func TestReadSecretEchoOffBeforePrompt(t *testing.T) {
+	clearSecretEnv(t)
+	ft := useTerminal(t, true, entry{text: "SK-typed"})
+	w := &echoStateWriter{ft: ft}
+	oldOut := promptOut
+	promptOut = func() io.Writer { return w }
+	t.Cleanup(func() { promptOut = oldOut })
+	srv := newCountingServer(t, nil)
+	path := filepath.Join(t.TempDir(), "c.json")
+
+	res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+		"--access-key", "AK1", "--credentials-file", path)
+
+	if res.code != 0 {
+		t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+	}
+	if w.writes == 0 || !w.echoOffAtPrompt {
+		t.Errorf("prompt written %d times; echo off at the prompt: %v, want true", w.writes, w.echoOffAtPrompt)
 	}
 }
 
