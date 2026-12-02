@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
@@ -22,6 +23,9 @@ type secretSpec struct {
 	env          string
 	prompt       string
 	nothingGiven string
+	// notPlainText is printed when the line from standard input is not
+	// plain text (see readFirstLine).
+	notPlainText string
 	// trimTrailingBlanks removes trailing spaces and tabs from a line read
 	// from standard input (a Windows `echo <secret> | xns ...` adds a space
 	// before the line end). Passwords keep every space.
@@ -34,6 +38,7 @@ var (
 		env:                "AWS_SECRET_ACCESS_KEY",
 		prompt:             "Secret key: ",
 		nothingGiven:       "No secret key given: pipe it in with --secret-key-stdin, set AWS_SECRET_ACCESS_KEY, or run in a terminal to be asked for it.",
+		notPlainText:       "The secret key from standard input is not plain text: save it as UTF-8 on one line.",
 		trimTrailingBlanks: true,
 	}
 	museTokenSpec = secretSpec{
@@ -41,6 +46,7 @@ var (
 		env:                "XNS_MUSE_TOKEN",
 		prompt:             "Muse token: ",
 		nothingGiven:       "No Muse token given: pipe it in with --muse-token-stdin, set XNS_MUSE_TOKEN, or run in a terminal to be asked for it.",
+		notPlainText:       "The Muse token from standard input is not plain text: save it as UTF-8 on one line.",
 		trimTrailingBlanks: true,
 	}
 	passwordSpec = secretSpec{
@@ -48,6 +54,9 @@ var (
 		env:          "XNS_PASSWORD",
 		prompt:       "Password: ",
 		nothingGiven: "No password given: pipe it in with --password-stdin, set XNS_PASSWORD, or run in a terminal to be asked for it.",
+		// DECISION: the not-plain-text sentence names the secret and says
+		// how to save the file; it never shows what was read.
+		notPlainText: "The password from standard input is not plain text: save it as UTF-8 on one line.",
 	}
 )
 
@@ -130,7 +139,10 @@ func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret str
 		// DECISION: the switch names the only source; an empty first line or
 		// no input is nothing given and does not fall through to the
 		// variable or the prompt.
-		line := readFirstLine(secretStdin, spec.trimTrailingBlanks)
+		line, plain := readFirstLine(secretStdin, spec.trimTrailingBlanks)
+		if !plain {
+			return "", false, errors.New(spec.notPlainText)
+		}
 		if line == "" {
 			return "", false, errors.New(spec.nothingGiven)
 		}
@@ -158,18 +170,29 @@ func readAtPrompt(ctx context.Context, spec secretSpec) (secret string, prompted
 	return s, true, nil
 }
 
-// readFirstLine returns the first line of r with its \r\n or \n removed and,
-// when trimBlanks is set, its trailing spaces and tabs.
-func readFirstLine(r io.Reader, trimBlanks bool) string {
-	line, _ := bufio.NewReader(r).ReadString('\n')
+// maxStdinLine caps the first line read from standard input.
+// DECISION: 64 KiB, far above any key, token or password.
+const maxStdinLine = 64 * 1024
+
+// readFirstLine returns the first line of r with its \r\n or \n removed, one
+// leading UTF-8 byte order mark dropped and, when trimBlanks is set, its
+// trailing spaces and tabs. plain is false when the line is not plain text:
+// it holds NUL, a CR other than the one before the \n, bytes that are not
+// UTF-8 (UTF-16 among them), or more than maxStdinLine bytes.
+func readFirstLine(r io.Reader, trimBlanks bool) (line string, plain bool) {
+	line, _ = bufio.NewReader(io.LimitReader(r, maxStdinLine+3+2)).ReadString('\n')
 	if strings.HasSuffix(line, "\n") {
 		line = strings.TrimSuffix(line, "\n")
 		line = strings.TrimSuffix(line, "\r")
 	}
+	line = strings.TrimPrefix(line, "\xef\xbb\xbf")
+	if len(line) > maxStdinLine || strings.ContainsAny(line, "\x00\r") || !utf8.ValidString(line) {
+		return "", false
+	}
 	if trimBlanks {
 		line = strings.TrimRight(line, " \t")
 	}
-	return line
+	return line, true
 }
 
 // maxTerminalLine caps one entry typed at a prompt.

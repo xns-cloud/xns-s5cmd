@@ -404,6 +404,49 @@ func TestReadSecretStdinSwitchAtTerminalDoesNotEcho(t *testing.T) {
 	checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, "SK-typed")
 }
 
+func TestReadSecretStdinPlainTextOnly(t *testing.T) {
+	const notPlain = "The secret key from standard input is not plain text: save it as UTF-8 on one line."
+	cases := []struct {
+		name  string
+		input string
+		saved string // empty: refused
+	}{
+		{"UTF-8 BOM dropped", "\xef\xbb\xbfSK-bom\r\n", "SK-bom"},
+		{"NUL", "SK\x00x\n", ""},
+		{"UTF-16LE", "\xff\xfeS\x00K\x00\r\x00\n\x00", ""},
+		{"CR-only line ends", "SK-cr\rnext\r", ""},
+		{"longer than 64 KiB", strings.Repeat("a", 64*1024+1) + "\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			secretOnStdin(t, tc.input)
+			srv := newCountingServer(t, nil)
+			path := filepath.Join(t.TempDir(), "c.json")
+
+			res := runXNS(t, context.Background(), "auth", "login", "--endpoint", srv.URL,
+				"--access-key", "AK1", "--secret-key-stdin", "--credentials-file", path)
+
+			if tc.saved != "" {
+				if res.code != 0 {
+					t.Fatalf("exit %d, stderr %q", res.code, res.errOut)
+				}
+				checkSecret(t, "saved secret", savedProfile(t, path, "default").SecretAccessKey, tc.saved)
+				return
+			}
+			if res.code != 1 {
+				t.Errorf("exit %d, want 1", res.code)
+			}
+			if res.errOut != notPlain+"\n" {
+				t.Errorf("stderr = %q, want the not-plain-text sentence", res.errOut)
+			}
+			assertNoFile(t, path)
+			if n := srv.connCount(); n != 0 {
+				t.Errorf("listener saw %d connections, want 0", n)
+			}
+		})
+	}
+}
+
 func TestReadSecretEmptyStdinIsNothingGiven(t *testing.T) {
 	for name, input := range map[string]string{"empty line": "\n", "no input": ""} {
 		t.Run(name, func(t *testing.T) {
