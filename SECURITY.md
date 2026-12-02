@@ -11,7 +11,7 @@ Email **<support@xns.tech>** with `SECURITY` in the subject line. Include:
 - what an unauthorized party could do with it,
 - the `xns version` output you tested.
 
-You will get an acknowledgement within five business days. Please give us a
+You will get an acknowledgment within five business days. Please give us a
 reasonable window to ship a fix before disclosing publicly.
 
 ## Scope

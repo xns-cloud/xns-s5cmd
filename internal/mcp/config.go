@@ -144,7 +144,7 @@ func WriteConfig(configPath string) error {
 	}
 	topLevel["mcpServers"] = json.RawMessage(mcpData)
 
-	// Serialise the full config (all top-level keys preserved).
+	// Serialize the full config (all top-level keys preserved).
 	out, err := json.MarshalIndent(topLevel, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshalling Claude config: %w", err)
