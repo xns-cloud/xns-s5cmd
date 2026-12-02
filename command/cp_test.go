@@ -34,7 +34,7 @@ func TestGuessContentType(t *testing.T) {
 							<title>Hello World</title>
 						</head>
 						<body>
-							<p>Hello, World! I am s5cmd :)</p>
+							<p>Hello, World! I am xns :)</p>
 						</body>
 					</html>
 					`,
@@ -50,7 +50,7 @@ func TestGuessContentType(t *testing.T) {
 							<title>Hello World</title>
 						</head>
 						<body>
-							<p>Hello, World! I am s5cmd :)</p>
+							<p>Hello, World! I am xns :)</p>
 						</body>
 					</html>
 					`,
