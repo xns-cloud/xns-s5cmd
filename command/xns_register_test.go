@@ -40,6 +40,14 @@ func TestRegisterNoBillingLanguage(t *testing.T) {
 	}
 }
 
+// TestRegisterUsage: register saves no keys (they come from xns auth login),
+// so its one-line help must not promise credentials.
+func TestRegisterUsage(t *testing.T) {
+	if got, want := NewRegisterCommand().Usage, "create a new XNS account"; got != want {
+		t.Errorf("register usage is %q, want %q", got, want)
+	}
+}
+
 // TestRegisterAnnounceComponents verifies the 3 required components before polling.
 // (a) email a link was sent to, (b) click the verification link, (c) automation resumes.
 func TestRegisterAnnounceComponents(t *testing.T) {

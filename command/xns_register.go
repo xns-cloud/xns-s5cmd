@@ -43,7 +43,7 @@ func NewRegisterCommand() *cli.Command {
 	return &cli.Command{
 		Name:         "register",
 		HelpName:     "register",
-		Usage:        "create a new XNS account and configure credentials",
+		Usage:        "create a new XNS account",
 		ArgsUsage:    " ",
 		Description:  registerDescription,
 		OnUsageError: secretUsageError("register"),
