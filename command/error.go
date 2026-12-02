@@ -8,9 +8,9 @@ import (
 	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/hashicorp/go-multierror"
 
-	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	errorpkg "gitlab.com/scpcorp/xns-cli/error"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 func printDebug(op string, err error, urls ...*url.URL) {

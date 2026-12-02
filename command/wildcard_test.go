@@ -3,8 +3,8 @@ package command
 import (
 	"testing"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 	"gotest.tools/v3/assert"
 )
 

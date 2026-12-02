@@ -5,7 +5,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/version"
+	"gitlab.com/scpcorp/xns-cli/version"
 )
 
 func NewVersionCommand() *cli.Command {

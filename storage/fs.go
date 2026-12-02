@@ -11,7 +11,7 @@ import (
 	"github.com/karrick/godirwalk"
 	"github.com/termie/go-shutil"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 // Filesystem is the Storage implementation of a local filesystem.

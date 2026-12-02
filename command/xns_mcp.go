@@ -8,8 +8,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/mcp"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/mcp"
 )
 
 // mcpResult is the --json output shape for xns mcp install.

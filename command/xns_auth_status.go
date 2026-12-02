@@ -15,7 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go/service/sts"
 	"github.com/urfave/cli/v2"
 
-	xnscreds "gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	xnscreds "gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 // statusResult is the --json output shape for xns auth status / xns auth whoami.

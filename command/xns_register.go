@@ -8,8 +8,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/register"
 )
 
 // registerDoneMessage is printed once the account is created.

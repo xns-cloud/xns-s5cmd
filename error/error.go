@@ -7,8 +7,8 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 // Error is the type that implements error interface.

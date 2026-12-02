@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/awserr"
@@ -46,21 +46,21 @@ import (
 
 const (
 	// Don't use "race" flag in the build arguments.
-	testDisableRaceFlagKey       = "S5CMD_BUILD_BINARY_WITHOUT_RACE_FLAG"
+	testDisableRaceFlagKey       = "XNS_E2E_BUILD_WITHOUT_RACE"
 	testDisableRaceFlagVal       = "1"
-	s5cmdTestIDEnv               = "S5CMD_ACCESS_KEY_ID"
-	s5cmdTestSecretEnv           = "S5CMD_SECRET_ACCESS_KEY"
-	s5cmdTestEndpointEnv         = "S5CMD_TEST_ENDPOINT_URL"
-	s5cmdTestIsVirtualHost       = "S5CMD_IS_VIRTUAL_HOST"
-	s5cmdTestRegionEnv           = "S5CMD_REGION"
-	s5cmdTestIKnowWhatImDoingEnv = "S5CMD_I_KNOW_WHAT_IM_DOING"
+	s5cmdTestIDEnv               = "XNS_E2E_ACCESS_KEY_ID"
+	s5cmdTestSecretEnv           = "XNS_E2E_SECRET_ACCESS_KEY"
+	s5cmdTestEndpointEnv         = "XNS_E2E_ENDPOINT_URL"
+	s5cmdTestIsVirtualHost       = "XNS_E2E_IS_VIRTUAL_HOST"
+	s5cmdTestRegionEnv           = "XNS_E2E_REGION"
+	s5cmdTestIKnowWhatImDoingEnv = "XNS_E2E_I_KNOW_WHAT_IM_DOING"
 	maxRetries                   = 10
 	deleteObjectsMax             = 1000
 )
 
 var (
-	defaultAccessKeyID     = "s5cmd-test-access-key-id"
-	defaultSecretAccessKey = "s5cmd-test-secret-access-key"
+	defaultAccessKeyID     = "xns-test-access-key-id"
+	defaultSecretAccessKey = "xns-test-secret-access-key"
 )
 
 // dateRe is the same <YYYY/MM/dd HH:mm:ss> string use throughout most command
@@ -392,9 +392,9 @@ func goBuildS5cmd() func() {
 		 Ref 2: "-buildmode=pie not supported when -race is enabled"
 		 https://cs.opensource.google/go/go/+/master:src/cmd/go/internal/work/init.go;l=245;drc=eaf21256545ae04a35fa070763faa6eb2098591d
 		*/
-		args = []string{"build", "-mod=vendor", "-o", s5cmdPath}
+		args = []string{"build", "-mod=vendor", "-o", s5cmdPath, "./cmd/xns"}
 	} else {
-		args = []string{"build", "-mod=vendor", "-race", "-o", s5cmdPath}
+		args = []string{"build", "-mod=vendor", "-race", "-o", s5cmdPath, "./cmd/xns"}
 	}
 	cmd := exec.Command("go", args...)
 	cmd.Stderr = os.Stderr

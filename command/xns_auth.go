@@ -15,7 +15,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 // authResult is the --json output shape for xns auth login.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/scpcorp/xns-s5cmd/command"
+	"gitlab.com/scpcorp/xns-cli/command"
 
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/icmd"

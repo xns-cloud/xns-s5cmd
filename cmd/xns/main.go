@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"gitlab.com/scpcorp/xns-s5cmd/command"
+	"gitlab.com/scpcorp/xns-cli/command"
 )
 
 func main() {

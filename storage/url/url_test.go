@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 )
 
 func TestHasWild(t *testing.T) {

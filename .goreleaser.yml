@@ -6,8 +6,9 @@ version: 2
 
 builds:
   -
+    main: ./cmd/xns
     binary: xns
-    ldflags: -s -w -X gitlab.com/scpcorp/xns-s5cmd/version.Version={{.Tag}} -X gitlab.com/scpcorp/xns-s5cmd/version.GitCommit={{ .ShortCommit }}
+    ldflags: -s -w -X gitlab.com/scpcorp/xns-cli/version.Version={{.Tag}} -X gitlab.com/scpcorp/xns-cli/version.GitCommit={{ .ShortCommit }}
     env:
       - CGO_ENABLED=0
     goos:
@@ -39,9 +40,8 @@ changelog:
       - Merge pull request
       - Merge branch
 
-# Publishing is owned by `deploy.py publish-cli` (decision D3, sprint
-# 2026-06-cli-s3-mcp-delivery) — goreleaser only builds archives + SHA256SUMS
-# as a tag-time verification artifact. It must never create a GitLab release
-# or need a VCS token.
+# Publishing is a separate step outside this repo — goreleaser only builds
+# archives + SHA256SUMS as a tag-time verification artifact. It must never
+# create a GitLab release or need a VCS token.
 release:
   disable: true

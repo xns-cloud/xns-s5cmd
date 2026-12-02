@@ -10,11 +10,11 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	errorpkg "gitlab.com/scpcorp/xns-cli/error"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/log/stat"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 var pipeHelpTemplate = `Name:

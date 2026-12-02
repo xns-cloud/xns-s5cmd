@@ -19,7 +19,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 // runAuthLogin is tested via checkEndpointReachable + credential write logic.

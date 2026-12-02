@@ -10,8 +10,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/mcp"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/mcp"
 )
 
 // TestMCPInstallNoCredentials verifies AC-10: without credentials, mcp install

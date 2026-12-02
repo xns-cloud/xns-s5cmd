@@ -19,7 +19,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
+	"gitlab.com/scpcorp/xns-cli/internal/register"
 )
 
 // TestRegisterNoBillingLanguage verifies ES-3 scope note: no billing/card language.
