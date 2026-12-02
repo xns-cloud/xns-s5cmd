@@ -777,3 +777,23 @@ func TestLoginHelpShowsNoSecretOptions(t *testing.T) {
 	}
 	checkPipedExamples(t, "help", help)
 }
+
+// failingReader returns part of a line, then a read error that is not end of
+// input.
+type failingReader struct{ sent bool }
+
+func (f *failingReader) Read(p []byte) (int, error) {
+	if !f.sent {
+		f.sent = true
+		return copy(p, "SK-part"), nil
+	}
+	return 0, errors.New("read failed")
+}
+
+// A read that fails partway gives nothing, never the part read before it.
+func TestReadFirstLineReadErrorGivesNothing(t *testing.T) {
+	line, plain := readFirstLine(&failingReader{}, true)
+	if line != "" || !plain {
+		t.Errorf("got a %d-byte line (plain %v), want nothing given", len(line), plain)
+	}
+}

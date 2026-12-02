@@ -203,7 +203,11 @@ const maxStdinLine = 64 * 1024
 // it holds NUL, a CR other than the one before the \n, bytes that are not
 // UTF-8 (UTF-16 among them), or more than maxStdinLine bytes.
 func readFirstLine(r io.Reader, trimBlanks bool) (line string, plain bool) {
-	line, _ = bufio.NewReader(io.LimitReader(r, maxStdinLine+3+2)).ReadString('\n')
+	line, err := bufio.NewReader(io.LimitReader(r, maxStdinLine+3+2)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		// A read that fails partway gives nothing, never the part read.
+		return "", true
+	}
 	if strings.HasSuffix(line, "\n") {
 		line = strings.TrimSuffix(line, "\n")
 		line = strings.TrimSuffix(line, "\r")
@@ -243,7 +247,7 @@ func readTerminalLine(r io.Reader) ([]byte, error) {
 		// DECISION: end of input before the line end is nothing given, even
 		// after text. On Windows, Go's console reader drops Ctrl-Z and
 		// reports end of input, so ab, Ctrl-Z, Enter would otherwise save
-		// "ab"; on Unix, Ctrl-D after text ends the same way.
+		// "ab"; on Unix, a second Ctrl-D after text ends the same way.
 		if err == io.EOF {
 			return nil, io.EOF
 		}
