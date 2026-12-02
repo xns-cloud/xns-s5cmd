@@ -87,10 +87,10 @@ var (
 	termRestore     = func(state *term.State) error { return term.Restore(int(os.Stdin.Fd()), state) }
 )
 
-// errPromptCancelled is returned when the command is interrupted at a prompt.
+// errPromptCanceled is returned when the command is interrupted at a prompt.
 // The terminal is already restored and a newline written; the caller exits 1
 // without printing anything else.
-var errPromptCancelled = errors.New("interrupted at the prompt")
+var errPromptCanceled = errors.New("interrupted at the prompt")
 
 // errPromptNothing is an empty entry, end of input or a read error at a prompt.
 var errPromptNothing = errors.New("nothing entered")
@@ -114,7 +114,7 @@ func refuseOldOptions(c *cli.Context) error {
 // when useStdin is set, else from its environment variable when that is not
 // empty, else from a no-echo prompt when a terminal is attached. prompted
 // reports whether it came from the prompt. When nothing is given the error's
-// text is the spec's sentence; errPromptCancelled means the command was
+// text is the spec's sentence; errPromptCanceled means the command was
 // interrupted at the prompt. The secret itself never appears in an error.
 func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret string, prompted bool, err error) {
 	if useStdin {
@@ -134,7 +134,7 @@ func readSecret(ctx context.Context, useStdin bool, spec secretSpec) (secret str
 		return "", false, errors.New(spec.nothingGiven)
 	}
 	s, err := promptNoEcho(ctx, spec.prompt)
-	if errors.Is(err, errPromptCancelled) {
+	if errors.Is(err, errPromptCanceled) {
 		return "", true, err
 	}
 	if err != nil {
@@ -158,10 +158,10 @@ func readFirstLine(r io.Reader, trimBlanks bool) string {
 }
 
 // promptNoEcho writes prompt to stderr and reads one entry without echo. The
-// read races the command's context: main turns Ctrl-C into a cancelled
+// read races the command's context: main turns Ctrl-C into a canceled
 // context instead of ending the process, so a blocking read alone would hang
 // with echo off. On cancel the terminal state saved before the read is
-// restored once, a newline is written and errPromptCancelled returned.
+// restored once, a newline is written and errPromptCanceled returned.
 func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 	out := promptOut()
 	fmt.Fprint(out, prompt)
@@ -183,7 +183,7 @@ func promptNoEcho(ctx context.Context, prompt string) (string, error) {
 			termRestore(state) //nolint:errcheck
 		}
 		fmt.Fprintln(out)
-		return "", errPromptCancelled
+		return "", errPromptCanceled
 	case r := <-done:
 		// The no-echo read swallows the Enter; end the prompt line here.
 		fmt.Fprintln(out)

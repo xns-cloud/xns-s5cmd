@@ -286,7 +286,7 @@ func TestReadSecretCtrlCAtPrompt(t *testing.T) {
 	select {
 	case res = <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the command did not return after the context was cancelled")
+		t.Fatal("the command did not return after the context was canceled")
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("returned after %v, want within 1s", elapsed)

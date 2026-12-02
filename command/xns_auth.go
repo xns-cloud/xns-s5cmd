@@ -158,7 +158,7 @@ func runAuthLogin(c *cli.Context) error {
 
 	if !keyRoute {
 		museToken, _, err := readSecret(c.Context, c.Bool("muse-token-stdin"), museTokenSpec)
-		if errors.Is(err, errPromptCancelled) {
+		if errors.Is(err, errPromptCanceled) {
 			return cli.Exit("", 1)
 		}
 		if err != nil {
@@ -181,7 +181,7 @@ func runAuthLogin(c *cli.Context) error {
 	}
 
 	secretKey, _, err := readSecret(c.Context, c.Bool("secret-key-stdin"), secretKeySpec)
-	if errors.Is(err, errPromptCancelled) {
+	if errors.Is(err, errPromptCanceled) {
 		return cli.Exit("", 1)
 	}
 	if err != nil {

@@ -95,7 +95,7 @@ func runRegister(c *cli.Context) error {
 	lastName := c.String("last-name")
 
 	password, prompted, err := readSecret(c.Context, c.Bool("password-stdin"), passwordSpec)
-	if errors.Is(err, errPromptCancelled) {
+	if errors.Is(err, errPromptCanceled) {
 		return cli.Exit("", 1)
 	}
 	if err != nil {
@@ -103,7 +103,7 @@ func runRegister(c *cli.Context) error {
 	}
 	if prompted {
 		repeat, err := promptNoEcho(c.Context, passwordRepeatPrompt)
-		if errors.Is(err, errPromptCancelled) {
+		if errors.Is(err, errPromptCanceled) {
 			return cli.Exit("", 1)
 		}
 		// DECISION: an empty, ended or failed repeat entry is nothing given,
