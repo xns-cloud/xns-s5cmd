@@ -528,17 +528,17 @@ func TestNormalizeEndpointPort(t *testing.T) {
 
 // TestNormalizeBeforeReachability verifies RISK-5 ordering: normalizeEndpointPort
 // must be called before checkEndpointReachableCtx. We confirm this by checking
-// that a hostname-only input is normalised to include the :9000 port before the
-// TCP dial, rather than defaulting to :80 (the old pre-normalisation behaviour).
+// that a hostname-only input is normalized to include the :9000 port before the
+// TCP dial, rather than defaulting to :80 (the old pre-normalization behavior).
 func TestNormalizeBeforeReachability(t *testing.T) {
 	// normalizeEndpointPort of a bare hostname must produce :9000, not :80.
 	result := normalizeEndpointPort("relayer.example.com")
 	if !strings.Contains(result, ":9000") {
-		t.Errorf("expected :9000 in normalised endpoint, got %q", result)
+		t.Errorf("expected :9000 in normalized endpoint, got %q", result)
 	}
-	// Must not fall back to :80 (the old behaviour for bare hostnames).
+	// Must not fall back to :80 (the old behavior for bare hostnames).
 	if strings.Contains(result, ":80") {
-		t.Errorf("endpoint normalised to :80 — should be :9000; got %q", result)
+		t.Errorf("endpoint normalized to :80 — should be :9000; got %q", result)
 	}
 }
 
