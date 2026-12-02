@@ -5,7 +5,11 @@ all: clean build check test
 
 VERSION := `git describe --abbrev=0 --tags || echo "0.0.0"`
 BUILD := `git rev-parse --short HEAD`
-LDFLAGS=-ldflags "-X=gitlab.com/scpcorp/xns-s5cmd/version.Version=$(VERSION) -X=gitlab.com/scpcorp/xns-s5cmd/version.GitCommit=$(BUILD)"
+LDFLAGS=-ldflags "-X=gitlab.com/scpcorp/xns-cli/version.Version=$(VERSION) -X=gitlab.com/scpcorp/xns-cli/version.GitCommit=$(BUILD)"
+
+# go build -o writes exactly the name it is given, so a Windows target needs
+# the .exe suffix spelled out here. go env honors GOOS from the environment.
+EXE := $(shell go env GOEXE)
 
 TEST_TYPE:=test_with_race
 ifeq ($(OS),Windows_NT)
@@ -21,18 +25,18 @@ endif
 
 .PHONY: build
 build:
-	@go build ${GCFLAGS} ${LDFLAGS} -mod=vendor .
+	@go build ${GCFLAGS} ${LDFLAGS} -mod=vendor -o xns$(EXE) ./cmd/xns
 
 .PHONY: test
 test: $(TEST_TYPE)
 
 .PHONY: test_with_race
 test_with_race:
-	@S5CMD_BUILD_BINARY_WITHOUT_RACE_FLAG=0 go test -mod=vendor -count=1 -race ./...
+	@XNS_E2E_BUILD_WITHOUT_RACE=0 go test -mod=vendor -count=1 -race ./...
 
 .PHONY: test_without_race
 test_without_race:
-	@S5CMD_BUILD_BINARY_WITHOUT_RACE_FLAG=1 go test -mod=vendor -count=1 ./...
+	@XNS_E2E_BUILD_WITHOUT_RACE=1 go test -mod=vendor -count=1 ./...
 
 ##@ Bootstrap
 # See following issues for why errors are ignored with `-e` flag:
@@ -43,7 +47,7 @@ bootstrap: ## Install tooling
 	@go install $$(go list -e -f '{{join .Imports " "}}' ./internal/tools/tools.go)
 
 .PHONY: check
-check: vet staticcheck unparam semgrep check-fmt check-codegen check-gomod
+check: vet staticcheck unparam semgrep check-fmt check-codegen
 
 .PHONY: staticcheck
 staticcheck:
@@ -83,6 +87,6 @@ gogenerate:
 
 .PHONY: clean
 clean:
-	@rm -f ./xns ./xns-s5cmd
+	@rm -f ./xns ./xns.exe
 
 .NOTPARALLEL:

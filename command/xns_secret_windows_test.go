@@ -23,7 +23,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 // These tests drive the real binary in a new Windows console: they attach to

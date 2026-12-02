@@ -29,8 +29,8 @@ import (
 	"github.com/aws/aws-sdk-go/service/s3/s3manager"
 	"github.com/aws/aws-sdk-go/service/s3/s3manager/s3manageriface"
 
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 var sentinelURL = urlpkg.URL{}
@@ -41,7 +41,7 @@ const (
 	deleteObjectsMax = 1000
 
 	// the key of the object metadata which is used to handle retry decision on NoSuchUpload error
-	metadataKeyRetryID = "s5cmd-upload-retry-id"
+	metadataKeyRetryID = "xns-upload-retry-id"
 )
 
 // Re-used AWS sessions dramatically improve performance.

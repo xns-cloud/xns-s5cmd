@@ -1,7 +1,7 @@
 package command
 
 import (
-	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
+	"gitlab.com/scpcorp/xns-cli/log/stat"
 
 	"github.com/urfave/cli/v2"
 )

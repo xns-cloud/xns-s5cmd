@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/lanrat/extsort"
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 )
 
 // ErrNoObjectFound indicates there are no objects found from a given directory.

@@ -1,6 +1,6 @@
 package parallel
 
-import "gitlab.com/scpcorp/xns-s5cmd/parallel/fdlimit"
+import "gitlab.com/scpcorp/xns-cli/parallel/fdlimit"
 
 var global *Manager
 

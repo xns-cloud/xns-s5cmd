@@ -7,10 +7,10 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
-	"gitlab.com/scpcorp/xns-s5cmd/orderedwriter"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/log/stat"
+	"gitlab.com/scpcorp/xns-cli/orderedwriter"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 var catHelpTemplate = `Name:

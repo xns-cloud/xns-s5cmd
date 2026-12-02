@@ -3,8 +3,8 @@ package log
 import (
 	"fmt"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 )
 
 // Message is an interface to print structured logs.

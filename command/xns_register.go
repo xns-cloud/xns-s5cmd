@@ -8,8 +8,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/register"
 )
 
 // registerDoneMessage is printed once the account is created.
@@ -38,12 +38,12 @@ type registerResult struct {
 	Warning string `json:"warning,omitempty"`
 }
 
-// NewRegisterCommand returns the `xns register` command (AC-3/AC-4/AC-5).
+// NewRegisterCommand returns the `xns register` command.
 func NewRegisterCommand() *cli.Command {
 	return &cli.Command{
 		Name:         "register",
 		HelpName:     "register",
-		Usage:        "create a new XNS account and configure credentials",
+		Usage:        "create a new XNS account",
 		ArgsUsage:    " ",
 		Description:  registerDescription,
 		OnUsageError: secretUsageError("register"),
@@ -133,7 +133,7 @@ func runRegister(c *cli.Context) error {
 		return emitRegisterResult(printJSON, false, "", err.Error())
 	}
 
-	// AC-3: before polling, print the three announcement components.
+	// Before polling, print the three announcement components.
 	if !printJSON {
 		fmt.Printf("Verification email sent to: %s\n", email)
 		fmt.Println("Click the verification link in your email to continue.")

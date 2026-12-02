@@ -1,8 +1,8 @@
 package command
 
 import (
-	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	errorpkg "gitlab.com/scpcorp/xns-cli/error"
+	"gitlab.com/scpcorp/xns-cli/storage"
 )
 
 // SyncStrategy is the interface to make decision whether given source object should be synced

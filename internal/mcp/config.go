@@ -1,5 +1,5 @@
 // Package mcp handles writing the Claude Desktop MCP config for the
-// @xns-cloud/relayer-mcp npx package (AC-9).
+// @xns-cloud/relayer-mcp npx package.
 package mcp
 
 import (
@@ -15,11 +15,11 @@ import (
 )
 
 // MCPServerEntry is the entry written under mcpServers in the Claude Desktop config.
-// Key: "relayer" (Coordinator override — matches E1's product name, NOT "xns-relayer").
+// Key: "relayer" (the MCP package's product name, not "xns-relayer").
 const MCPServerKey = "relayer"
 
 // MCPServerEntry is the npx config block for @xns-cloud/relayer-mcp.
-// No env block — the MCP self-configures at runtime (Builder Warning B2).
+// No env block — the MCP self-configures at runtime.
 type MCPServerEntry struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
@@ -73,24 +73,27 @@ func EntryJSON() (string, error) {
 	return string(data), nil
 }
 
-// CheckNodeVersion verifies that `node` is present and returns version >= 20.
-// Returns an error if absent or version < 20.
+// minNodeMajor is the oldest Node.js major version the MCP package runs on.
+const minNodeMajor = 24
+
+// errNodeTooOld is returned when node is absent, unreadable or too old.
+var errNodeTooOld = fmt.Errorf("xns mcp install requires Node.js %d or newer. Install from https://nodejs.org and re-run", minNodeMajor)
+
+// CheckNodeVersion verifies that `node` is present and its major version is
+// at least minNodeMajor. Returns errNodeTooOld otherwise.
 func CheckNodeVersion() error {
 	out, err := exec.Command("node", "--version").Output()
 	if err != nil {
-		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
+		return errNodeTooOld
 	}
 
 	ver := strings.TrimSpace(string(out))
-	// Format: "v20.11.0"
+	// Format: "v24.0.0"
 	ver = strings.TrimPrefix(ver, "v")
 	parts := strings.SplitN(ver, ".", 2)
-	if len(parts) < 1 {
-		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
-	}
 	major, err := strconv.Atoi(parts[0])
-	if err != nil || major < 20 {
-		return fmt.Errorf("xns mcp install requires Node.js 20+. Install from https://nodejs.org and re-run")
+	if err != nil || major < minNodeMajor {
+		return errNodeTooOld
 	}
 	return nil
 }
@@ -141,7 +144,7 @@ func WriteConfig(configPath string) error {
 	}
 	topLevel["mcpServers"] = json.RawMessage(mcpData)
 
-	// Serialise the full config (all top-level keys preserved).
+	// Serialize the full config (all top-level keys preserved).
 	out, err := json.MarshalIndent(topLevel, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshalling Claude config: %w", err)

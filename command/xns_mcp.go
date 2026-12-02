@@ -8,8 +8,8 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/mcp"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/mcp"
 )
 
 // mcpResult is the --json output shape for xns mcp install.
@@ -19,7 +19,7 @@ type mcpResult struct {
 	Error   string `json:"error,omitempty"`
 }
 
-// NewMCPCommand returns the `xns mcp` top-level command (AC-9/AC-10).
+// NewMCPCommand returns the `xns mcp` top-level command.
 func NewMCPCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "mcp",
@@ -67,7 +67,7 @@ func runMCPInstall(c *cli.Context) error {
 		return nil
 	}
 
-	// AC-10: check credentials present before anything else.
+	// Check credentials are present before anything else.
 	_, err := credentials.Load()
 	if err != nil {
 		if errors.Is(err, credentials.ErrNoCredentials) {
@@ -78,7 +78,7 @@ func runMCPInstall(c *cli.Context) error {
 			fmt.Sprintf("reading credentials: %v", err))
 	}
 
-	// AC-9: Node.js preflight.
+	// Node.js preflight.
 	if err := mcp.CheckNodeVersion(); err != nil {
 		return emitMCPResult(printJSON, false, "", err.Error())
 	}

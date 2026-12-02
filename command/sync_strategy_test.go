@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	errorpkg "gitlab.com/scpcorp/xns-cli/error"
+	"gitlab.com/scpcorp/xns-cli/storage"
 )
 
 func TestSizeAndModificationStrategy_ShouldSync(t *testing.T) {

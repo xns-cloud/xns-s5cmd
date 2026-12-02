@@ -11,8 +11,8 @@ import (
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/fs"
 
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 func TestExpandSources(t *testing.T) {

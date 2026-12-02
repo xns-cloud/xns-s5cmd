@@ -19,7 +19,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 // runAuthLogin is tested via checkEndpointReachable + credential write logic.
@@ -27,7 +27,7 @@ import (
 // endpoint, and JSON output shape.
 
 func TestAuthLoginTokGuard(t *testing.T) {
-	// Builder Warning B4: access_key_id starting tok_ must be rejected.
+	// access_key_id starting tok_ must be rejected.
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
 
@@ -41,7 +41,7 @@ func TestAuthLoginTokGuard(t *testing.T) {
 }
 
 func TestAuthLoginJSONOutput(t *testing.T) {
-	// AC-7: --json emits {success:true|false,...}
+	// --json emits {success:true|false,...}
 	t.Run("success", func(t *testing.T) {
 		// Capture stdout via emitAuthResult in JSON mode.
 		// We can't easily intercept os.Stdout in unit tests, so we test the JSON
@@ -75,7 +75,7 @@ func TestAuthLoginJSONOutput(t *testing.T) {
 }
 
 func TestAuthLoginUnreachableEndpoint(t *testing.T) {
-	// AC-2: unreachable endpoint exits non-zero without writing credentials.
+	// Unreachable endpoint exits non-zero without writing credentials.
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
 
@@ -117,7 +117,7 @@ func TestAuthLoginReachableEndpoint(t *testing.T) {
 }
 
 func TestAuthLoginCredentialWrite(t *testing.T) {
-	// AC-1: writes ~/.xns/credentials after successful login.
+	// Writes ~/.xns/credentials after successful login.
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)
 
@@ -150,7 +150,7 @@ func TestAuthLoginCredentialWrite(t *testing.T) {
 		t.Errorf("access_key_id mismatch: %q", p.AccessKeyID)
 	}
 	if strings.HasPrefix(p.AccessKeyID, "tok_") {
-		t.Error("access_key_id must not start with tok_ (B4)")
+		t.Error("access_key_id must not start with tok_")
 	}
 
 	// Verify mode 0600.
@@ -162,7 +162,7 @@ func TestAuthLoginCredentialWrite(t *testing.T) {
 	}
 }
 
-// TestAuthLoginUnreachableErrorText verifies AC-2/AC-8c partial contract:
+// TestAuthLoginUnreachableErrorText verifies the error-text contract:
 // runAuthLogin emits "Cannot reach XNS endpoint at <url>" (XNS-branded prefix,
 // not a raw TCP/SDK string) when the endpoint is unreachable.
 // We verify this by inspecting the emitAuthResult wrapper which is called with
@@ -177,7 +177,7 @@ func TestAuthLoginUnreachableErrorText(t *testing.T) {
 	}
 
 	// Simulate what runAuthLogin produces for the unreachable case (xns_auth.go:80).
-	// This anchors the AC-8c contract prefix without relying on fmt.Sprintf at test level.
+	// This anchors the contract prefix without relying on fmt.Sprintf at test level.
 	const xnsPrefix = "Cannot reach XNS endpoint at "
 	msg := xnsPrefix + endpoint + " — check your endpoint in ~/.xns/credentials."
 	if !strings.HasPrefix(msg, xnsPrefix) {
@@ -205,7 +205,7 @@ func captureStdout(fn func()) string {
 }
 
 // TestAuthLoginJSONFlagGlobalPosition verifies that `xns --json auth login ...`
-// (global position) emits JSON output — regression guard for MF-1.
+// (global position) emits JSON output.
 func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
@@ -235,7 +235,7 @@ func TestAuthLoginJSONFlagGlobalPosition(t *testing.T) {
 	}
 }
 
-// TestAuthLoginJSONFlagSubcommandPosition verifies MF-1 / AC-7:
+// TestAuthLoginJSONFlagSubcommandPosition verifies that
 // `xns auth login --json ...` (flag in subcommand position) must not exit 1
 // with "flag provided but not defined: -json".
 // This test invokes the CLI parser directly via app.Run (not Main, to avoid
@@ -285,7 +285,7 @@ func buildTestApp() *cli.App {
 	return a
 }
 
-// TestAuthStatusHumanizeError verifies W2-AC3b / RISK-1 / R3 failure hygiene:
+// TestAuthStatusHumanizeError verifies failure hygiene:
 // humanizeSTSError must return readable messages with no raw HTTP status codes
 // and no stack traces.
 func TestAuthStatusHumanizeError(t *testing.T) {
@@ -360,7 +360,7 @@ func TestAuthStatusEndpointHostname(t *testing.T) {
 	}
 }
 
-// TestAuthStatusJSONShape verifies W2-AC3a: JSON output contains identity fields
+// TestAuthStatusJSONShape verifies JSON output contains identity fields
 // and endpoint hostname. We test the shape via direct struct marshalling since
 // we can't call a live STS endpoint in unit tests.
 func TestAuthStatusJSONShape(t *testing.T) {
@@ -407,11 +407,11 @@ func TestAuthStatusJSONShape(t *testing.T) {
 			t.Error("expected success=false")
 		}
 		errMsg, _ := parsed["error"].(string)
-		// RISK-1: no raw 404 in error message.
+		// No raw 404 in error message.
 		if strings.Contains(errMsg, "404") {
 			t.Errorf("error message must not expose HTTP 404, got: %q", errMsg)
 		}
-		// R3: no stack trace.
+		// No stack trace.
 		if strings.Contains(errMsg, "goroutine") || strings.Contains(errMsg, "runtime") {
 			t.Errorf("error message must not contain stack trace, got: %q", errMsg)
 		}
@@ -466,7 +466,7 @@ func TestAuthStatusNoCredentials(t *testing.T) {
 	}
 }
 
-// TestNormalizeEndpointPort verifies RISK-5 / W2-AC1: normalizeEndpointPort
+// TestNormalizeEndpointPort verifies normalizeEndpointPort
 // adds scheme and port :9000 when absent, and leaves well-formed URLs intact.
 func TestNormalizeEndpointPort(t *testing.T) {
 	cases := []struct {
@@ -529,7 +529,7 @@ func TestNormalizeEndpointPort(t *testing.T) {
 	}
 }
 
-// TestNormalizeBeforeReachability verifies RISK-5 ordering: normalizeEndpointPort
+// TestNormalizeBeforeReachability verifies ordering: normalizeEndpointPort
 // must be called before checkEndpointReachableCtx. We confirm this by checking
 // that a hostname-only input is normalized to include the :9000 port before the
 // TCP dial, rather than defaulting to :80 (the old pre-normalization behavior).
@@ -546,8 +546,8 @@ func TestNormalizeBeforeReachability(t *testing.T) {
 }
 
 // TestAuthLoginProfileFlag verifies `xns auth login --profile relayer ...`
-// writes the named profile and makes it active (beta feedback #2: --profile
-// was silently ignored and "default" hardcoded).
+// writes the named profile and makes it active (an earlier release ignored --profile
+// and hardcoded "default").
 func TestAuthLoginProfileFlag(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
@@ -581,8 +581,8 @@ func TestAuthLoginProfileFlag(t *testing.T) {
 }
 
 // TestAuthLoginGlobalProfileFlag verifies the global flag position
-// (`xns --profile relayer auth login ...`) is honored too — Ian's exact
-// invocation from the beta log.
+// (`xns --profile relayer auth login ...`) is honored too, as invoked by
+// beta users.
 func TestAuthLoginGlobalProfileFlag(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
@@ -612,8 +612,8 @@ func TestAuthLoginGlobalProfileFlag(t *testing.T) {
 }
 
 // TestAuthLoginCredentialsFileFlag verifies `xns --credentials-file X auth login`
-// writes to X, not to ~/.xns/credentials (beta feedback #1: the flag was
-// ignored on write and then exploded on read).
+// writes to X, not to ~/.xns/credentials (an earlier release
+// ignored the flag on write and then failed on read).
 func TestAuthLoginCredentialsFileFlag(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
@@ -693,7 +693,7 @@ func TestAuthLoginRefusesINIFile(t *testing.T) {
 
 // TestResolveStoreCredentials covers the Before-hook routing of
 // --credentials-file/--profile between the XNS JSON store and the inherited
-// AWS INI loader (beta feedback #1: XNS JSON fed to the INI parser).
+// AWS INI loader (XNS JSON must never reach the INI parser).
 func TestResolveStoreCredentials(t *testing.T) {
 	dir := t.TempDir()
 	overrideHomeAuth(t, dir)

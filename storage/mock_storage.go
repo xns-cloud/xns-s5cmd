@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	url "gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	url "gitlab.com/scpcorp/xns-cli/storage/url"
 	gomock "go.uber.org/mock/gomock"
 )
 

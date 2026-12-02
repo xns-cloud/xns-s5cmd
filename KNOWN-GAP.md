@@ -1,23 +1,11 @@
-# Known Gaps — xns v0.1.0 (pre-alpha)
+# Known gaps — xns
 
-## Branch B Alpha Exception (RF-E10-1 resolved)
+## No browser sign-in
 
-`xns auth login` in v0.1.0 uses **Branch B**: S3 IAM keys provided directly by the
-operator (same workflow as `aws configure` against the rig).
-
-Keys are obtained from the s3gateway admin API:
-```
-POST localhost:9101/admin/v1/credentials/create
-```
-(owner-auth via S3GW_LEGACY_* env; see s3gateway admin API docs).
-
-**ES-2/GA target (Branch A):** `xns auth login` should auto-fetch credentials via
-OIDC, eliminating the operator key-copy step entirely. This requires:
-- A per-KC-user → admin-API auth bridge (KC JWT verified, then admin key minted)
-- `relayer-native` Keycloak public client (PKCE loopback)
-- `internal/auth/oidc.go` (deferred — Branch A only)
-
-Branch A is the GA credential setup story. Branch B is the documented alpha exception.
+`xns auth login` does not open a browser to sign you in. Keys come from your
+Relayer dashboard: open Identity & Access, then Users, then Create User, and
+give the access key to `xns auth login`; the secret key is asked for without
+echo. See the [README](README.md#1-configure-credentials).
 
 ## macOS Gatekeeper (darwin-amd64 and darwin-arm64)
 
@@ -40,8 +28,11 @@ together: linux-amd64, linux-arm64, darwin-amd64, darwin-arm64 and
 windows-amd64. The Windows file (`xns.exe`) is signed. Each file has a
 `.sha256` checksum file beside it.
 
-## Branch A / ES-3 Billing-Card Deferred
+## Sign-up
 
-`xns register` in v0.1.0 satisfies ES-3 **partially** (email-click only).
-The billing-card verification step (E3 claim path integration) is deferred.
-QA must not evaluate `xns register` against the billing-card standard.
+`xns register` confirms your email address only; it does not ask for a
+payment card.
+
+---
+
+`xns` is built on s5cmd (MIT); see [LICENSE](LICENSE) and [NOTICE](NOTICE).

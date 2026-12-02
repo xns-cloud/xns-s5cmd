@@ -19,10 +19,10 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/register"
+	"gitlab.com/scpcorp/xns-cli/internal/register"
 )
 
-// TestRegisterNoBillingLanguage verifies ES-3 scope note: no billing/card language.
+// TestRegisterNoBillingLanguage verifies no billing/card language.
 func TestRegisterNoBillingLanguage(t *testing.T) {
 	// The announce messages before polling must not mention billing or card.
 	announcements := []string{
@@ -34,15 +34,23 @@ func TestRegisterNoBillingLanguage(t *testing.T) {
 	for _, msg := range announcements {
 		for _, b := range banned {
 			if containsCI(msg, b) {
-				t.Errorf("announcement %q must not contain billing language %q (ES-3 scope note)", msg, b)
+				t.Errorf("announcement %q must not contain billing language %q", msg, b)
 			}
 		}
 	}
 }
 
-// TestRegisterES3AnnounceComponents verifies AC-3: 3 required components before polling.
+// TestRegisterUsage: register saves no keys (they come from xns auth login),
+// so its one-line help must not promise credentials.
+func TestRegisterUsage(t *testing.T) {
+	if got, want := NewRegisterCommand().Usage, "create a new XNS account"; got != want {
+		t.Errorf("register usage is %q, want %q", got, want)
+	}
+}
+
+// TestRegisterAnnounceComponents verifies the 3 required components before polling.
 // (a) email a link was sent to, (b) click the verification link, (c) automation resumes.
-func TestRegisterES3AnnounceComponents(t *testing.T) {
+func TestRegisterAnnounceComponents(t *testing.T) {
 	email := "alice@example.com"
 	announcements := []struct {
 		msg      string

@@ -1,4 +1,4 @@
-module gitlab.com/scpcorp/xns-s5cmd
+module gitlab.com/scpcorp/xns-cli
 
 go 1.20
 

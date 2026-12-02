@@ -7,7 +7,7 @@ import (
 	"sync"
 	"text/tabwriter"
 
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 )
 
 const (

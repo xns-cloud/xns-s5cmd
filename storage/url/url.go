@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/lanrat/extsort"
-	"gitlab.com/scpcorp/xns-s5cmd/strutil"
+	"gitlab.com/scpcorp/xns-cli/strutil"
 )
 
 const (

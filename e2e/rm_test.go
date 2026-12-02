@@ -481,7 +481,7 @@ func TestVariadicRemoveS3Objects(t *testing.T) {
 		putFile(t, s3client, bucket, filename, content)
 	}
 
-	// file4.txt is non-existent. s5cmd sends DeleteObjects request but S3
+	// file4.txt is non-existent. xns sends DeleteObjects request but S3
 	// doesn't report whether if the given object is exists, hence reported as
 	// deleted. We want to keep this behavior.
 	cmd := s5cmd(

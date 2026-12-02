@@ -14,12 +14,12 @@ import (
 	"github.com/lanrat/extsort"
 	"github.com/urfave/cli/v2"
 
-	errorpkg "gitlab.com/scpcorp/xns-s5cmd/error"
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
-	"gitlab.com/scpcorp/xns-s5cmd/parallel"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
-	"gitlab.com/scpcorp/xns-s5cmd/storage/url"
+	errorpkg "gitlab.com/scpcorp/xns-cli/error"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/log/stat"
+	"gitlab.com/scpcorp/xns-cli/parallel"
+	"gitlab.com/scpcorp/xns-cli/storage"
+	"gitlab.com/scpcorp/xns-cli/storage/url"
 )
 
 const (
@@ -156,7 +156,7 @@ func NewSync(c *cli.Context) Sync {
 	}
 }
 
-// Run compares files, plans necessary s5cmd commands to execute
+// Run compares files, plans necessary xns commands to execute
 // and executes them in order to sync source to destination.
 func (s Sync) Run(c *cli.Context) error {
 	srcurl, err := url.New(s.src, url.WithRaw(s.raw))

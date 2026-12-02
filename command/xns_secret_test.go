@@ -20,7 +20,7 @@ import (
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
 )
 
 const (

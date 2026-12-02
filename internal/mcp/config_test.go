@@ -3,7 +3,6 @@ package mcp
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -91,69 +90,75 @@ func TestNoEnvBlock(t *testing.T) {
 
 	data, _ := os.ReadFile(configPath)
 	if strings.Contains(string(data), `"env"`) {
-		t.Error("env block must not be written into Claude config (Builder Warning B2)")
+		t.Error("env block must not be written into Claude config")
 	}
 }
 
-// TestNodePreflightAbsent: CheckNodeVersion returns error when node is not in PATH.
-func TestNodePreflightAbsent(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		// node truly not installed — verify the error message.
-		err := CheckNodeVersion()
-		if err == nil {
-			t.Fatal("expected error when node absent")
-		}
-		if !strings.Contains(err.Error(), "Node.js 20+") {
-			t.Errorf("expected Node.js 20+ in message, got: %v", err)
-		}
-		return
-	}
-	t.Skip("node is installed — cannot test absent case without PATH manipulation")
-}
+// nodeTooOldMessage is what CheckNodeVersion says whenever it refuses.
+const nodeTooOldMessage = "xns mcp install requires Node.js 24 or newer. Install from https://nodejs.org and re-run"
 
-// TestNodePreflightOldVersion: CheckNodeVersion with a stubbed old node.
-func TestNodePreflightOldVersion(t *testing.T) {
-	// Create a stub node that returns "v18.20.0".
+// stubNode makes PATH hold only a folder with a `node` that prints version.
+func stubNode(t *testing.T, version string) {
+	t.Helper()
 	dir := t.TempDir()
-	stub := filepath.Join(dir, "node")
 	if runtime.GOOS == "windows" {
-		stub = filepath.Join(dir, "node.bat")
-		os.WriteFile(stub, []byte("@echo v18.20.0\n"), 0755)
+		if err := os.WriteFile(filepath.Join(dir, "node.bat"), []byte("@echo "+version+"\r\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
 	} else {
-		os.WriteFile(stub, []byte("#!/bin/sh\necho v18.20.0\n"), 0755)
+		if err := os.WriteFile(filepath.Join(dir, "node"), []byte("#!/bin/sh\necho "+version+"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
 	}
-
-	// Prepend stub dir to PATH.
-	origPath := os.Getenv("PATH")
-	os.Setenv("PATH", dir+string(os.PathListSeparator)+origPath)
-	t.Cleanup(func() { os.Setenv("PATH", origPath) })
-
-	err := CheckNodeVersion()
-	if err == nil {
-		t.Fatal("expected error for node v18")
-	}
-	if !strings.Contains(err.Error(), "Node.js 20+") {
-		t.Errorf("expected Node.js 20+ in error, got: %v", err)
-	}
+	t.Setenv("PATH", dir)
 }
 
-// TestNodePreflightV20: CheckNodeVersion with a stub node v20 returns nil.
-func TestNodePreflightV20(t *testing.T) {
-	dir := t.TempDir()
-	stub := filepath.Join(dir, "node")
-	if runtime.GOOS == "windows" {
-		stub = filepath.Join(dir, "node.bat")
-		os.WriteFile(stub, []byte("@echo v20.11.0\n"), 0755)
-	} else {
-		os.WriteFile(stub, []byte("#!/bin/sh\necho v20.11.0\n"), 0755)
-	}
-
-	origPath := os.Getenv("PATH")
-	os.Setenv("PATH", dir+string(os.PathListSeparator)+origPath)
-	t.Cleanup(func() { os.Setenv("PATH", origPath) })
+// TestNodePreflightV24: a node of version 24 passes the check.
+func TestNodePreflightV24(t *testing.T) {
+	stubNode(t, "v24.0.0")
 
 	if err := CheckNodeVersion(); err != nil {
-		t.Errorf("expected nil for node v20, got: %v", err)
+		t.Errorf("expected nil for node v24.0.0, got: %v", err)
+	}
+}
+
+// TestNodePreflightV100: a three-digit major version passes the check, so the
+// major is compared as a number, not as text.
+func TestNodePreflightV100(t *testing.T) {
+	stubNode(t, "v100.0.0")
+
+	if err := CheckNodeVersion(); err != nil {
+		t.Errorf("expected nil for node v100.0.0, got: %v", err)
+	}
+}
+
+// TestNodePreflightRefused: an absent node, one older than 24, or one whose
+// version output cannot be read is refused with the one sentence naming
+// Node.js 24.
+func TestNodePreflightRefused(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+	}{
+		{"v23", func(t *testing.T) { stubNode(t, "v23.11.0") }},
+		{"v20", func(t *testing.T) { stubNode(t, "v20.11.0") }},
+		{"v9", func(t *testing.T) { stubNode(t, "v9.1.0") }},
+		{"garbage", func(t *testing.T) { stubNode(t, "not-a-version") }},
+		{"empty", func(t *testing.T) { stubNode(t, "") }},
+		{"absent", func(t *testing.T) { t.Setenv("PATH", t.TempDir()) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setup(t)
+
+			err := CheckNodeVersion()
+			if err == nil {
+				t.Fatalf("expected an error for node %s", tc.name)
+			}
+			if err.Error() != nodeTooOldMessage {
+				t.Errorf("got %q, want %q", err.Error(), nodeTooOldMessage)
+			}
+		})
 	}
 }
 
@@ -179,7 +184,7 @@ func TestPrintConfig(t *testing.T) {
 }
 
 // TestMCPEntryExactKeys verifies the written entry contains exactly the keys
-// "command" and "args" — no env block, no stray keys (AC-9, Builder Warning B2).
+// "command" and "args" — no env block, no stray keys.
 // TestNoEnvBlock checks for "env" via string search; this test checks the full
 // key set structurally so any future stray key is caught.
 func TestMCPEntryExactKeys(t *testing.T) {
@@ -224,7 +229,7 @@ func TestMCPEntryExactKeys(t *testing.T) {
 	}
 }
 
-// TestMCPConfigPreservesTopLevelKeys verifies MF-4: WriteConfig must not drop
+// TestMCPConfigPreservesTopLevelKeys verifies WriteConfig does not drop
 // top-level keys that are not mcpServers (globalShortcut, theme, etc.).
 func TestMCPConfigPreservesTopLevelKeys(t *testing.T) {
 	dir := t.TempDir()

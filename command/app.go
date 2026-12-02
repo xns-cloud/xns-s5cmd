@@ -8,11 +8,11 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/log"
-	"gitlab.com/scpcorp/xns-s5cmd/log/stat"
-	"gitlab.com/scpcorp/xns-s5cmd/parallel"
-	"gitlab.com/scpcorp/xns-s5cmd/storage"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/log"
+	"gitlab.com/scpcorp/xns-cli/log/stat"
+	"gitlab.com/scpcorp/xns-cli/parallel"
+	"gitlab.com/scpcorp/xns-cli/storage"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 
 var app = &cli.App{
 	Name:                 appName,
-	Usage:                "Blazing fast S3 and local filesystem execution tool",
+	Usage:                "the command-line tool for XNS storage",
 	EnableBashCompletion: true,
 	Flags: []cli.Flag{
 		&cli.BoolFlag{
@@ -130,7 +130,7 @@ var app = &cli.App{
 			// Route explicit --credentials-file/--profile through the XNS JSON
 			// store when they point at it. Consumed flags are cleared so the
 			// AWS INI loader in storage (NewSharedCredentials) never sees them
-			// — feeding XNS JSON to the INI parser is beta feedback #1.
+			// — feeding XNS JSON to the INI parser is a known failure.
 			profile, consumed, err := resolveStoreCredentials(
 				c.String("credentials-file"), c.String("profile"))
 			if err != nil {
@@ -242,9 +242,9 @@ func isXNSNativeCommand(name string) bool {
 // Returns (profile, consumed=true) when the flags resolve to an XNS store
 // profile that the caller should inject; (nil, consumed=false) when the flags
 // don't concern the XNS store (genuine AWS INI file, or no flags) and the
-// inherited s5cmd behavior should proceed untouched. A file that is
+// inherited xns behavior should proceed untouched. A file that is
 // JSON-shaped but unreadable as XNS credentials is a hard error — it must
-// never fall through to the INI parser (beta feedback #1: INIParseError).
+// never fall through to the INI parser (it would fail with INIParseError).
 func resolveStoreCredentials(credFile, profileName string) (*credentials.Profile, bool, error) {
 	if credFile != "" {
 		if !isJSONShapedFile(credFile) {

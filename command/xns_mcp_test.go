@@ -10,11 +10,11 @@ import (
 
 	"github.com/urfave/cli/v2"
 
-	"gitlab.com/scpcorp/xns-s5cmd/internal/credentials"
-	"gitlab.com/scpcorp/xns-s5cmd/internal/mcp"
+	"gitlab.com/scpcorp/xns-cli/internal/credentials"
+	"gitlab.com/scpcorp/xns-cli/internal/mcp"
 )
 
-// TestMCPInstallNoCredentials verifies AC-10: without credentials, mcp install
+// TestMCPInstallNoCredentials verifies that without credentials, mcp install
 // exits non-zero and writes nothing.
 func TestMCPInstallNoCredentials(t *testing.T) {
 	dir := t.TempDir()
@@ -46,7 +46,7 @@ func TestMCPInstallNoCredentials(t *testing.T) {
 	}
 }
 
-// TestMCPInstallWritesConfig verifies AC-9: with credentials + node present,
+// TestMCPInstallWritesConfig verifies that with credentials + node present,
 // config is written with the relayer entry.
 func TestMCPInstallWritesConfig(t *testing.T) {
 	dir := t.TempDir()
@@ -75,7 +75,7 @@ func TestMCPInstallWritesConfig(t *testing.T) {
 	}
 }
 
-// TestMCPInstallJSONShape verifies AC-7: --json emits {success:true|false,...}.
+// TestMCPInstallJSONShape verifies --json emits {success:true|false,...}.
 func TestMCPInstallJSONShape(t *testing.T) {
 	t.Run("success_shape", func(t *testing.T) {
 		result := mcpResult{Success: true, Message: "MCP config written."}
@@ -123,18 +123,18 @@ func TestMCPInstallPrintConfig(t *testing.T) {
 	}
 }
 
-// TestMCPInstallNoEnvBlock verifies Builder Warning B2: no env key in config.
+// TestMCPInstallNoEnvBlock verifies no env key in config.
 func TestMCPInstallNoEnvBlock(t *testing.T) {
 	block, err := mcp.EntryJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if jsonContains(block, "env") {
-		t.Error("MCP config must not contain an env block (Builder Warning B2)")
+		t.Error("MCP config must not contain an env block")
 	}
 }
 
-// TestMCPInstallJSONFlagSubcommandPosition verifies MF-1 / AC-7:
+// TestMCPInstallJSONFlagSubcommandPosition verifies that
 // `xns mcp install --json` (flag in subcommand position) must not exit 1 with
 // "flag provided but not defined: -json". We test the no-credentials error path
 // since that doesn't need node or a live endpoint but still exercises the parser.
